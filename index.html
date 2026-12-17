@@ -52,7 +52,12 @@
   .tk.major{stroke:#111;stroke-width:1.9}
   .hn{fill:#111;font-size:21px;font-weight:600}
   .mn{fill:#4a5553;font-size:8.6px}
-  .cap{max-width:540px;margin:10px auto 0;color:var(--muted);font-size:14px;line-height:1.5;text-align:center;min-height:1.5em}
+  .nowitem{max-width:540px;margin:16px auto 0;text-align:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+  .nowitem .ni-label{color:var(--muted);font-size:14px}
+  .nowitem .ni-seg{font-size:clamp(24px,6vw,32px);font-weight:600;margin-top:2px;overflow-wrap:anywhere}
+  .nowitem .ni-big{color:var(--muted);font-size:15px;margin-top:2px;overflow-wrap:anywhere}
+  .sw{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:baseline}
+  .sg.done .sw{opacity:.5}
   .hand{stroke-linecap:round}
   .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--gold);margin-right:8px;vertical-align:middle}
   .endtop{max-width:540px;margin:12px auto 0;display:flex;align-items:flex-end;justify-content:center;gap:clamp(14px,4vw,28px)}
@@ -127,13 +132,19 @@
   .stepper{display:flex;align-items:center;gap:14px;margin:8px 0 4px}
   .stepper button{width:52px;padding:0;font-size:26px}
   .stepper .n{font-size:34px;min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
-  .bigbox{border-left:4px solid var(--c,var(--gold));padding:6px 0 10px 12px;margin-top:16px}
-  .bighead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
+  .bigbox{border-left:4px solid var(--c,var(--gold));padding:6px 0 10px 10px;margin-top:16px;background:var(--bg)}
+  .bighead{display:grid;grid-template-columns:36px auto minmax(0,1fr) auto;gap:6px;align-items:center}
   .bn{font-size:17px;font-weight:600;white-space:nowrap}
-  .segrow{display:grid;grid-template-columns:minmax(0,1fr) 86px auto;gap:8px;align-items:center;margin-top:8px}
-  .bigfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
-  .mini{display:flex;align-items:center;gap:10px}
-  .mini .n{font-size:22px;min-width:1.5ch;text-align:center;font-variant-numeric:tabular-nums}
+  .segrow{display:grid;grid-template-columns:36px minmax(0,1fr) 76px auto 36px;gap:6px;align-items:center;margin-top:8px;background:var(--bg)}
+  .grip{display:flex;align-items:center;justify-content:center;width:36px;height:44px;color:var(--muted);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;border-radius:8px}
+  .grip:active{color:var(--gold)}
+  .xbtn{min-height:44px;min-width:36px;padding:0 6px;font-size:26px;line-height:1;color:var(--muted);border-color:transparent}
+  .xbtn.armed{color:#ffb4a2;border-color:#ffb4a2;font-size:15px;padding:0 10px}
+  .addrow{width:100%;min-height:46px;margin-top:10px;font-size:17px;color:var(--gold);border:1.5px dashed var(--line);background:transparent}
+  .addrow:hover{border-color:var(--gold)}
+  .bigfoot{text-align:right;margin-top:8px}
+  .sorting > *{transition:transform .15s}
+  .sorting > .dragging{transition:none;position:relative;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.45);border-radius:10px}
   details.bk{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}
   details.bk summary{cursor:pointer;color:var(--muted);font-size:16px;min-height:40px;display:flex;align-items:center}
   details.bk .row{margin-top:10px;justify-content:flex-start}
@@ -198,7 +209,11 @@
         <div class="t" id="endText">--:--</div>
       </div>
     </div>
-    <p class="cap" id="ringCap"></p>
+    <div class="nowitem" id="nowItem" hidden>
+      <div class="ni-label">目前進行中</div>
+      <div class="ni-seg" id="niSeg"></div>
+      <div class="ni-big" id="niBig"></div>
+    </div>
   </section>
 
   <!-- 右：設定 / 計時 / 時間到 -->
@@ -222,13 +237,10 @@
       </div>
 
       <div class="block">
-        <div class="label">大課程數量</div>
-        <div class="stepper">
-          <button id="bMinus" aria-label="減少一個大課程">−</button>
-          <div class="n" id="bCount">2</div>
-          <button id="bPlus" aria-label="增加一個大課程">+</button>
-        </div>
+        <div class="label">大課程與小時間</div>
+        <p class="hint" style="margin-top:2px">按住左邊的 ≡ 上下拖曳，可以調整順序。</p>
         <div id="bigEditor"></div>
+        <button class="addrow" id="addBig">＋ 新增大課程</button>
       </div>
 
       <div class="block">
@@ -346,6 +358,19 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
   const COLORS = ['#7cc4c8', '#b4a6e6', '#e8a9b6', '#a9d18e'];
+  // 同一個大課程裡，小時間由深到淺：t=0 最深，t=1 最淺
+  function shade(hex, t) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, dd = mx - mn;
+    let h = 0, sat = 0;
+    if (dd) {
+      sat = dd / (1 - Math.abs(2 * l0 - 1));
+      if (mx === r) h = ((g - b) / dd) % 6; else if (mx === g) h = (b - r) / dd + 2; else h = (r - g) / dd + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    const l = 0.36 + 0.50 * t;
+    return `hsl(${Math.round(h)}, ${Math.round(Math.min(1, sat) * 100)}%, ${Math.round(l * 100)}%)`;
+  }
 
   /* ---------- 時鐘面板 ---------- */
   const NS = 'http://www.w3.org/2000/svg';
@@ -472,6 +497,76 @@
   }
 
   /* ---------- 設定畫面：編輯大課程與小時間 ---------- */
+  let armedBig = -1, armedBigTimer = null;
+
+  // 用手指／滑鼠拖曳「≡」重新排序（手機也能用）
+  function makeSortable(container, itemSel, handleSel, onMove) {
+    container.addEventListener('pointerdown', ev => {
+      const handle = ev.target.closest(handleSel);
+      if (!handle || !container.contains(handle)) return;
+      const item = handle.closest(itemSel);
+      if (!item || item.parentElement !== container) return;
+      const items = [...container.children].filter(el => el.matches(itemSel));
+      if (items.length < 2) return;
+      ev.preventDefault();
+      const from = items.indexOf(item);
+      const top0 = items.map(el => el.getBoundingClientRect().top + window.scrollY);
+      const hgt = items.map(el => el.offsetHeight);
+      const mid0 = items.map((el, i) => top0[i] + hgt[i] / 2);
+      const shift = hgt[from] + (parseFloat(getComputedStyle(item).marginTop) || 0);
+      const startY = ev.clientY + window.scrollY;
+      let lastClient = ev.clientY, curY = startY, to = from, active = true, raf = 0;
+      container.classList.add('sorting');
+      item.classList.add('dragging');
+
+      const move = () => {
+        const dy = curY - startY;
+        item.style.transform = `translateY(${dy}px)`;
+        const c = mid0[from] + dy;
+        let t = from;
+        items.forEach((el, j) => {
+          if (j < from && c < mid0[j]) t = Math.min(t, j);
+          if (j > from && c > mid0[j]) t = Math.max(t, j);
+        });
+        to = t;
+        items.forEach((el, j) => {
+          if (j === from) return;
+          let y = 0;
+          if (from < j && j <= to) y = -shift;
+          else if (to <= j && j < from) y = shift;
+          el.style.transform = y ? `translateY(${y}px)` : '';
+        });
+      };
+      const loop = () => {
+        if (!active) return;
+        const h = window.innerHeight;
+        if (lastClient < 90) window.scrollBy(0, -14);
+        else if (lastClient > h - 90) window.scrollBy(0, 14);
+        curY = lastClient + window.scrollY;
+        move();
+        raf = requestAnimationFrame(loop);
+      };
+      const onPtrMove = e => { if (e.pointerId !== ev.pointerId) return; e.preventDefault(); lastClient = e.clientY; curY = e.clientY + window.scrollY; };
+      const finish = e => {
+        if (e.pointerId !== ev.pointerId) return;
+        active = false;
+        cancelAnimationFrame(raf);
+        window.removeEventListener('pointermove', onPtrMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        container.classList.remove('sorting');
+        items.forEach(el => { el.style.transform = ''; el.classList.remove('dragging'); });
+        if (e.type === 'pointerup' && to !== from) onMove(from, to);
+      };
+      window.addEventListener('pointermove', onPtrMove, { passive: false });
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+      raf = requestAnimationFrame(loop);
+    });
+  }
+  const moveItem = (arr, from, to) => { arr.splice(to, 0, arr.splice(from, 1)[0]); };
+  const GRIP = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+
   function renderEditor() {
     const box = $('bigEditor');
     box.innerHTML = '';
@@ -479,27 +574,46 @@
       const d = document.createElement('div');
       d.className = 'bigbox';
       d.style.setProperty('--c', COLORS[bi % COLORS.length]);
-      d.innerHTML = `<div class="bighead"><span class="bn">大課程 ${bi + 1}</span>
-          <input type="text" class="nm" maxlength="20" placeholder="名稱（選填）" aria-label="大課程 ${bi + 1} 名稱"></div>
+      d.innerHTML = `<div class="bighead">
+          <span class="grip big-grip" role="img" aria-label="拖曳調整大課程順序">${GRIP}</span>
+          <span class="bn">大課程 ${bi + 1}</span>
+          <input type="text" class="nm" maxlength="20" placeholder="名稱（選填）" aria-label="大課程 ${bi + 1} 名稱">
+          <button class="xbtn bigx" aria-label="刪除大課程 ${bi + 1}">×</button>
+        </div>
         <div class="segs"></div>
-        <div class="bigfoot">
-          <div class="mini"><span class="label">小時間數量</span>
-            <button class="sm" data-act="minus" aria-label="減少一段">−</button>
-            <span class="n">${b.segs.length}</span>
-            <button class="sm" data-act="plus" aria-label="增加一段">+</button></div>
-          <div class="label">合計 <span class="subtot">${fmtMin(sumBig(b))}</span> 分</div>
-        </div>`;
+        <button class="addrow addseg">＋ 新增小時間</button>
+        <div class="bigfoot label">合計 <span class="subtot">${fmtMin(sumBig(b))}</span> 分</div>`;
       const nm = d.querySelector('.nm');
       nm.value = b.name;
       nm.addEventListener('input', () => { b.name = nm.value; scheduleSavePlan(); });
+
+      const bx = d.querySelector('.bigx');
+      bx.disabled = plan.bigs.length <= 1;
+      if (armedBig === bi) { bx.classList.add('armed'); bx.textContent = '確定刪除？'; }
+      bx.onclick = () => {
+        if (plan.bigs.length <= 1) return;
+        if (armedBig !== bi) {
+          armedBig = bi;
+          clearTimeout(armedBigTimer);
+          armedBigTimer = setTimeout(() => { armedBig = -1; renderEditor(); }, 3500);
+          renderEditor();
+          return;
+        }
+        armedBig = -1; clearTimeout(armedBigTimer);
+        plan.bigs.splice(bi, 1);
+        renderEditor(); planChanged();
+      };
+
       const segsBox = d.querySelector('.segs');
       b.segs.forEach((s, si) => {
         const r = document.createElement('div');
         r.className = 'segrow';
-        r.innerHTML = `<input type="text" class="snm" maxlength="20" placeholder="第 ${si + 1} 段（名稱選填）" aria-label="第 ${si + 1} 段名稱">
+        r.innerHTML = `<span class="grip seg-grip" role="img" aria-label="拖曳調整順序">${GRIP}</span>
+          <input type="text" class="snm" maxlength="20" placeholder="第 ${si + 1} 段（名稱選填）" aria-label="第 ${si + 1} 段名稱">
           <input type="number" class="smin" inputmode="decimal" min="1" step="any" aria-label="第 ${si + 1} 段分鐘數">
-          <span class="unit">分</span>`;
-        const sn = r.querySelector('.snm'), sm = r.querySelector('.smin');
+          <span class="unit">分</span>
+          <button class="xbtn segx" aria-label="刪除第 ${si + 1} 段">×</button>`;
+        const sn = r.querySelector('.snm'), sm = r.querySelector('.smin'), sx = r.querySelector('.segx');
         sn.value = s.name;
         sm.value = s.min ? fmtMin(s.min) : '';
         sn.addEventListener('input', () => { s.name = sn.value; scheduleSavePlan(); });
@@ -508,21 +622,37 @@
           d.querySelector('.subtot').textContent = fmtMin(sumBig(b));
           planChanged();
         });
+        sx.disabled = b.segs.length <= 1;
+        sx.onclick = () => {
+          if (b.segs.length <= 1) return;
+          b.segs.splice(si, 1);
+          renderEditor(); planChanged();
+        };
         segsBox.appendChild(r);
       });
-      const minus = d.querySelector('[data-act="minus"]'), plus = d.querySelector('[data-act="plus"]');
-      minus.disabled = b.segs.length <= 1;
-      plus.disabled = b.segs.length >= MAXSEG;
-      minus.onclick = () => { if (b.segs.length > 1) { b.segs.pop(); renderEditor(); planChanged(); } };
-      plus.onclick = () => { if (b.segs.length < MAXSEG) { b.segs.push(mkSeg(20)); renderEditor(); planChanged(); } };
+      makeSortable(segsBox, '.segrow', '.seg-grip', (from, to) => { moveItem(b.segs, from, to); renderEditor(); planChanged(); });
+
+      const add = d.querySelector('.addseg');
+      add.disabled = b.segs.length >= MAXSEG;
+      add.onclick = () => {
+        if (b.segs.length >= MAXSEG) return;
+        b.segs.push(mkSeg(20));
+        renderEditor(); planChanged();
+      };
       box.appendChild(d);
     });
-    $('bCount').textContent = plan.bigs.length;
-    $('bMinus').disabled = plan.bigs.length <= 1;
-    $('bPlus').disabled = plan.bigs.length >= MAXBIG;
+    $('addBig').disabled = plan.bigs.length >= MAXBIG;
   }
-  $('bMinus').onclick = () => { if (plan.bigs.length > 1) { plan.bigs.pop(); renderEditor(); planChanged(); } };
-  $('bPlus').onclick = () => { if (plan.bigs.length < MAXBIG) { plan.bigs.push({ name: '', segs: [mkSeg(20)] }); renderEditor(); planChanged(); } };
+  makeSortable($('bigEditor'), '.bigbox', '.big-grip', (from, to) => {
+    moveItem(plan.bigs, from, to);
+    armedBig = -1;
+    renderEditor(); planChanged();
+  });
+  $('addBig').onclick = () => {
+    if (plan.bigs.length >= MAXBIG) return;
+    plan.bigs.push({ name: '', segs: [mkSeg(20)] });
+    renderEditor(); planChanged();
+  };
 
   $('totalIn').addEventListener('input', e => {
     totalTouched = true;
@@ -902,7 +1032,7 @@
     return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${d > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
   };
 
-  // spans: [{a, b, big, j, first, last}]；每滿 60 分鐘多一圈（內圈＝第 1 小時）
+  // spans: [{a, b, big, j, t, first, last}]；每滿 60 分鐘多一圈（內圈＝第 1 小時）
   function ringsMarkup(now, t0, spans, end, showNow) {
     const segs = [];
     let used = 0;
@@ -932,7 +1062,7 @@
       const g1 = pe === sg.sp.b ? (sg.sp.last ? 1.6 : 0.5) : 0;
       const d = (pe - ps) / 60000 * 6 - g0 - g1;
       if (d <= 0.3) return '';
-      return `<path d="${arcD(R0 + sg.k * DR, angAt(ps) + g0, d)}" fill="none" stroke="${COLORS[sg.sp.big % COLORS.length]}" stroke-width="${TH}" opacity="${past ? 0.28 : 0.95}"/>`;
+      return `<path d="${arcD(R0 + sg.k * DR, angAt(ps) + g0, d)}" fill="none" stroke="${shade(COLORS[sg.sp.big % COLORS.length], sg.sp.t)}" stroke-width="${TH}" opacity="${past ? 0.28 : 0.95}"/>`;
     };
     for (const sg of segs) {
       const pe = Math.min(sg.e, now);
@@ -944,13 +1074,6 @@
       const a = angAt(now);
       const [x0, y0] = polar(116, a), [x1, y1] = polar(R0 + (used - 1) * DR + TH / 2 + 3, a);
       h += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#e9f1ee" stroke-width="1.6" stroke-linecap="round"/>`;
-    }
-    for (const sg of segs) {
-      const d = (sg.e - sg.s) / 60000 * 6;
-      if (d < 15) continue;                                   // 太短放不下「大-小」數字
-      const mid = (sg.s + sg.e) / 2;
-      const [x, y] = polar(R0 + sg.k * DR, angAt(mid));
-      h += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="7.6" font-weight="700" fill="${mid >= now ? '#0c222a' : '#cfe3e0'}">${sg.sp.big + 1}-${sg.sp.j}</text>`;
     }
     if (endLap >= 0) {
       const [x, y] = polar(R0 + endLap * DR, angAt(end));
@@ -976,7 +1099,7 @@
 
     if (S.phase !== 'running') {
       $('rings').innerHTML = '';
-      $('ringCap').textContent = '';
+      $('nowItem').hidden = true;
       $('clockSvg').setAttribute('viewBox', '-126 -126 252 252');
       if (S.phase === 'done') $('doneNow').textContent = hm(d);
       return;
@@ -984,8 +1107,8 @@
 
     // 各段的起訖時間（已完成＝實際；進行中＝實際開始＋預計結束；之後＝預計）
     const n = S.segs.length;
-    const firstOf = {}, lastOf = {}, posc = {};
-    S.segs.forEach((s, k) => { if (firstOf[s.big] === undefined) firstOf[s.big] = k; lastOf[s.big] = k; });
+    const firstOf = {}, lastOf = {}, posc = {}, cntOf = {};
+    S.segs.forEach((s, k) => { if (firstOf[s.big] === undefined) firstOf[s.big] = k; lastOf[s.big] = k; cntOf[s.big] = (cntOf[s.big] || 0) + 1; });
     const spans = [];
     let t = now;
     S.segs.forEach((s, k) => {
@@ -994,7 +1117,8 @@
       if (k < S.idx) { a = S.cs[k]; b = S.ce[k]; }
       else if (k === S.idx) { a = S.cs[k]; t = now + S.courseLeft; b = t; }
       else { a = t; t += s.ms; b = t; }
-      spans.push({ a, b, big: s.big, j, first: firstOf[s.big] === k, last: lastOf[s.big] === k });
+      const m = cntOf[s.big];
+      spans.push({ a, b, big: s.big, j, t: m > 1 ? (j - 1) / (m - 1) : 0.45, first: firstOf[s.big] === k, last: lastOf[s.big] === k });
     });
     const end = now + S.totalLeft;
     const t0 = S.cs[0];
@@ -1005,9 +1129,6 @@
     ringCap = Math.max(ringCap, r.used, 1);
     const ext = R0 + (ringCap - 1) * DR + TH / 2 + 9;
     $('clockSvg').setAttribute('viewBox', `${-ext} ${-ext} ${ext * 2} ${ext * 2}`);
-    $('ringCap').textContent =
-      '外圈每一段色塊是一個小時間，同色是同一個大課程，數字是「大課程-第幾段」。亮色是還沒進行的時間，金點是預計結束。' +
-      (r.used > 1 ? '內圈是前 60 分鐘，往外接續。' : '');
     $('endText').textContent = hm(new Date(end));
     $('startText').textContent = hm(new Date(t0));
 
@@ -1016,6 +1137,9 @@
     const bigsTotal = S.segs[n - 1].big + 1;
     const segCount = S.segs.filter(x => x.big === cur.big).length;
     const j = spans[S.idx].j;
+    $('nowItem').hidden = false;
+    $('niSeg').innerHTML = `<i class="sw" style="background:${shade(COLORS[cur.big % COLORS.length], spans[S.idx].t)}"></i>${esc(cur.name || '第 ' + j + ' 段')}`;
+    $('niBig').textContent = `第 ${cur.big + 1} / ${bigsTotal} 大課程${cur.bigName ? '・' + cur.bigName : ''}　第 ${j} / ${segCount} 段`;
     let bigLeft = S.courseLeft;
     for (let k = S.idx + 1; k < n && S.segs[k].big === cur.big; k++) bigLeft += S.segs[k].ms;
 
@@ -1068,7 +1192,7 @@
         const cls = q < S.idx ? 'done' : q === S.idx ? 'cur' : '';
         const time = q < S.idx ? '' : q === S.idx ? `至 ${hm(new Date(sp.b))}` : `${hm(new Date(sp.a))} – ${hm(new Date(sp.b))}`;
         const st = q < S.idx ? '已完成' : q === S.idx ? '進行中' : '待進行';
-        html += `<div class="sg ${cls}"><span>${esc(s.name || '第 ' + sp.j + ' 段')}</span><span>${fmtMin(s.ms / 60000)} 分</span><span>${time}</span><span class="st">${st}</span></div>`;
+        html += `<div class="sg ${cls}"><span><i class="sw" style="background:${shade(COLORS[s.big % COLORS.length], sp.t)}"></i>${esc(s.name || '第 ' + sp.j + ' 段')}</span><span>${fmtMin(s.ms / 60000)} 分</span><span>${time}</span><span class="st">${st}</span></div>`;
       }
       html += '</div>';
       k = e + 1;

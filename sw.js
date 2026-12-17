@@ -1,6 +1,6 @@
 // 離線快取：先用手機裡的舊檔案立刻打開，同時在背景抓新版，下次打開就是新版。
 // 更新網站內容後，把下面的版本號加 1（例如 v2），舊快取就會被清掉。
-const CACHE = 'course-timer-v1';
+const CACHE = 'course-timer-v2';
 const ASSETS = [
   './',
   './index.html',
