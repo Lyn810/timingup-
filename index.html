@@ -118,8 +118,16 @@
   .status.ok{color:#a9d18e}
 
   /* setup: templates */
-  .tpl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .tpl{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:6px 0 6px 8px;border-top:1px solid var(--line);border-left:3px solid transparent;background:var(--bg)}
   .tpl:first-child{border-top:0}
+  .tpl.cur{border-left-color:var(--gold)}
+  details.tpls > summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:44px}
+  details.tpls > summary::-webkit-details-marker{display:none}
+  details.tpls .chev{color:var(--muted);font-size:18px;transition:transform .15s}
+  details.tpls[open] .chev{transform:rotate(180deg)}
+  button.armed{color:#ffb4a2;border-color:#ffb4a2}
+  .curtpl{font-size:16px;margin-bottom:8px;overflow-wrap:anywhere}
+  .nowitem.over .ni-seg{color:var(--gold)}
   .tname{font-size:18px;overflow-wrap:anywhere}
   .tsum{color:var(--muted);font-size:14px}
   .saverow{display:flex;gap:8px;margin-top:6px}
@@ -205,12 +213,12 @@
       </div>
       <div class="tarrow" aria-hidden="true">→</div>
       <div class="tcol">
-        <div class="label"><span class="dot"></span>預計結束</div>
+        <div class="label"><span class="dot"></span><span id="endLabel">預計結束</span></div>
         <div class="t" id="endText">--:--</div>
       </div>
     </div>
     <div class="nowitem" id="nowItem" hidden>
-      <div class="ni-label">目前進行中</div>
+      <div class="ni-label" id="niLabel">目前進行中</div>
       <div class="ni-seg" id="niSeg"></div>
       <div class="ni-big" id="niBig"></div>
     </div>
@@ -231,14 +239,15 @@
       </div>
 
       <div class="block">
-        <div class="label">範本</div>
-        <div id="tplList"></div>
-        <p class="hint" id="tplMsg"></p>
+        <details class="tpls" id="tplDetails" open>
+          <summary><span class="label" style="font-size:16px">範本<span id="tplCount"></span></span><span class="chev" aria-hidden="true">▾</span></summary>
+          <div id="tplList"></div>
+          <p class="hint" id="tplMsg"></p>
+        </details>
       </div>
 
       <div class="block">
         <div class="label">大課程與小時間</div>
-        <p class="hint" style="margin-top:2px">按住左邊的 ≡ 上下拖曳，可以調整順序。</p>
         <div id="bigEditor"></div>
         <button class="addrow" id="addBig">＋ 新增大課程</button>
       </div>
@@ -256,12 +265,14 @@
       </div>
 
       <div class="block">
-        <div class="label">把目前設定存成範本</div>
+        <div class="curtpl" id="curTpl" hidden>目前範本：<b id="curTplName"></b></div>
+        <button class="wide" id="tplOverwrite" hidden style="margin-bottom:14px">覆蓋</button>
+        <div class="label" id="saveLabel">存成範本</div>
         <div class="saverow">
-          <input type="text" id="tplName" maxlength="30" placeholder="範本名稱，例如「臉部＋肩頸」">
+          <input type="text" id="tplName" maxlength="30" placeholder="新範本名稱，例如「臉部＋肩頸」">
           <button id="tplSave">存起來</button>
         </div>
-        <p class="hint" id="saveMsg">名稱相同的話，會更新原本的範本。</p>
+        <p class="hint" id="saveMsg"></p>
       </div>
 
       <button class="primary wide" id="startBtn" style="min-height:64px;font-size:22px" disabled>開始計時</button>
@@ -338,11 +349,8 @@
     </div>
 
     <!-- 時間到 -->
-    <div id="done" class="done-view" hidden>
-      <div class="msg">課程時間已到</div>
-      <div class="now" id="doneNow">--:--</div>
-      <div class="sub">現在時間</div>
-      <button id="backBtn">回到設定</button>
+    <div id="done" hidden>
+      <button class="wide" id="backBtn" style="min-height:60px;font-size:20px">回到設定</button>
     </div>
 
   </section>
@@ -458,6 +466,7 @@
   ] };
   let totalMin = 100, totalTouched = false;
   let templates = [];
+  let currentTplId = null;     // 目前載入／正在編輯的是哪一個範本
 
   const sumBig = b => b.segs.reduce((a, s) => a + (s.min || 0), 0);
   const planSum = () => plan.bigs.reduce((a, b) => a + sumBig(b), 0);
@@ -483,7 +492,7 @@
     const tm = t.totalMin != null ? Number(t.totalMin) : null;
     return { id: t.id || newId(), name, bigs: cp.bigs, totalMin: tm > 0 ? tm : null };
   }
-  const currentPlanData = () => ({ bigs: plan.bigs, totalMin: totalTouched ? totalMin : null });
+  const currentPlanData = () => ({ bigs: plan.bigs, totalMin: totalTouched ? totalMin : null, tplId: currentTplId, tplOpen: $('tplDetails').open });
 
   let planTimer = null;
   function scheduleSavePlan() {
@@ -670,44 +679,76 @@
   }
 
   /* ---------- 範本 ---------- */
-  let armedId = null, armTimer = null;
+  let armedId = null, armTimer = null, armedOver = false, overTimer = null;
   const tplSummary = t => {
     const segs = t.bigs.reduce((a, b) => a + b.segs.length, 0);
     const sum = t.bigs.reduce((a, b) => a + sumBig(b), 0);
     return `${t.bigs.length} 個大課程・${segs} 段・共 ${fmtMin(sum)} 分`;
   };
+  function updateTplUI() {
+    const cur = templates.find(t => t.id === currentTplId);
+    if (!cur) currentTplId = null;
+    $('tplCount').textContent = `（${templates.length}）`;
+    $('curTpl').hidden = !cur;
+    $('tplOverwrite').hidden = !cur;
+    if (cur) {
+      $('curTplName').textContent = cur.name;
+      $('tplOverwrite').textContent = armedOver ? `確定覆蓋「${cur.name}」？` : `覆蓋「${cur.name}」`;
+      $('tplOverwrite').classList.toggle('armed', armedOver);
+    }
+    $('saveLabel').textContent = cur ? '或另存成新範本' : '存成範本';
+    $('tplSave').textContent = cur ? '另存新範本' : '存起來';
+  }
   function renderTemplates() {
     const box = $('tplList');
     box.innerHTML = '';
     if (!templates.length) {
       box.innerHTML = '<p class="hint" style="margin-top:4px">還沒有範本。設定好之後，往下找「存成範本」取個名字存起來。</p>';
-      return;
     }
     templates.forEach(t => {
       const r = document.createElement('div');
-      r.className = 'tpl';
+      r.className = 'tpl' + (t.id === currentTplId ? ' cur' : '');
+      const grip = document.createElement('span');
+      grip.className = 'grip tpl-grip';
+      grip.setAttribute('role', 'img');
+      grip.setAttribute('aria-label', '拖曳調整順序');
+      grip.innerHTML = GRIP;
       const info = document.createElement('div');
       const n = document.createElement('div'); n.className = 'tname'; n.textContent = t.name;
-      const s = document.createElement('div'); s.className = 'tsum'; s.textContent = tplSummary(t);
-      info.append(n, s);
+      const sm = document.createElement('div'); sm.className = 'tsum'; sm.textContent = tplSummary(t);
+      info.append(n, sm);
       const lb = document.createElement('button'); lb.className = 'small'; lb.textContent = '載入';
-      const db = document.createElement('button'); db.className = 'small'; db.textContent = armedId === t.id ? '確定刪除？' : '刪除';
+      const xb = document.createElement('button'); xb.className = 'xbtn' + (armedId === t.id ? ' armed' : '');
+      xb.textContent = armedId === t.id ? '確定刪除？' : '×';
+      xb.setAttribute('aria-label', `刪除範本「${t.name}」`);
       lb.onclick = () => loadTpl(t);
-      db.onclick = () => delTpl(t);
-      r.append(info, lb, db);
+      xb.onclick = () => delTpl(t);
+      r.append(grip, info, lb, xb);
       box.appendChild(r);
     });
+    updateTplUI();
   }
+  makeSortable($('tplList'), '.tpl', '.tpl-grip', (from, to) => {
+    moveItem(templates, from, to);
+    renderTemplates();
+    save('templates-v1', templates);
+  });
+  $('tplDetails').addEventListener('toggle', scheduleSavePlan);
+
   function loadTpl(t) {
     plan = { bigs: clone(t.bigs) };
     totalTouched = t.totalMin != null;
     totalMin = totalTouched ? t.totalMin : planSum();
     $('totalIn').value = fmtMin(totalMin);
+    currentTplId = t.id;
+    armedOver = false;
     renderEditor();
     syncTotal();
     updatePreview();
+    renderTemplates();
     scheduleSavePlan();
     $('tplMsg').textContent = `已載入「${t.name}」，可以直接開始，或再調整。`;
+    $('saveMsg').textContent = '';
   }
   async function delTpl(t) {
     if (armedId !== t.id) {
@@ -719,24 +760,52 @@
     }
     armedId = null;
     templates = templates.filter(x => x.id !== t.id);
+    if (currentTplId === t.id) currentTplId = null;
     renderTemplates();
+    scheduleSavePlan();
     const ok = await save('templates-v1', templates);
     $('tplMsg').textContent = ok ? `已刪除「${t.name}」` : '已從清單移除，但無法永久儲存。';
   }
+  const planInvalid = () => plan.bigs.some(b => b.segs.some(s => !(s.min > 0)));
+
+  // 另存成新範本
   $('tplSave').onclick = async () => {
     const name = $('tplName').value.trim().slice(0, 30);
-    if (!name) { $('saveMsg').textContent = '請先幫範本取個名字。'; return; }
-    const bad = plan.bigs.some(b => b.segs.some(s => !(s.min > 0)));
-    if (bad) { $('saveMsg').textContent = '每一段的分鐘數都要填大於 0 的數字才能存。'; return; }
+    if (!name) { $('saveMsg').textContent = '請先幫新範本取個名字。'; return; }
+    if (planInvalid()) { $('saveMsg').textContent = '每一段的分鐘數都要填大於 0 的數字才能存。'; return; }
+    if (templates.some(t => t.name === name)) {
+      $('saveMsg').textContent = `已經有叫「${name}」的範本了，請換個名字${currentTplId ? '，或用上面的「覆蓋」' : ''}。`;
+      return;
+    }
     const entry = { id: newId(), name, bigs: clone(plan.bigs), totalMin: totalTouched ? totalMin : null };
-    const i = templates.findIndex(t => t.name === name);
-    if (i >= 0) { entry.id = templates[i].id; templates[i] = entry; } else templates.push(entry);
+    templates.push(entry);
+    currentTplId = entry.id;
+    armedOver = false;
+    renderTemplates();
+    scheduleSavePlan();
+    const ok = await save('templates-v1', templates);
+    $('saveMsg').textContent = ok ? `已另存成新範本「${name}」` : '已加到清單，但無法永久儲存（可用下方備份）。';
+    if (ok) $('tplName').value = '';
+  };
+
+  // 覆蓋原本的範本（要按兩次確認）
+  $('tplOverwrite').onclick = async () => {
+    const t = templates.find(x => x.id === currentTplId);
+    if (!t) return;
+    if (planInvalid()) { $('saveMsg').textContent = '每一段的分鐘數都要填大於 0 的數字才能存。'; return; }
+    if (!armedOver) {
+      armedOver = true;
+      clearTimeout(overTimer);
+      overTimer = setTimeout(() => { armedOver = false; updateTplUI(); }, 3500);
+      updateTplUI();
+      return;
+    }
+    armedOver = false; clearTimeout(overTimer);
+    t.bigs = clone(plan.bigs);
+    t.totalMin = totalTouched ? totalMin : null;
     renderTemplates();
     const ok = await save('templates-v1', templates);
-    $('saveMsg').textContent = ok
-      ? (i >= 0 ? `已更新範本「${name}」` : `已存成範本「${name}」`)
-      : '已加到清單，但無法永久儲存（可用下方備份）。';
-    if (ok) $('tplName').value = '';
+    $('saveMsg').textContent = ok ? `已覆蓋「${t.name}」` : '已更新清單，但無法永久儲存（可用下方備份）。';
   };
 
   /* ---------- 備份與還原 ---------- */
@@ -790,6 +859,7 @@
     last: 0,
     switchedAt: 0,
     switchBig: false,
+    endAt: 0,          // 課程結束的實際時刻（用來算超時）
     cs: [],            // 各段實際開始時間
     ce: []             // 各段實際結束時間
   };
@@ -926,6 +996,10 @@
       }
     }
     if (S.totalLeft <= 0 || S.idx >= S.segs.length) {
+      // 實際結束的時刻：總時間歸零的那一刻，或最後一段結束的那一刻（取先到的）
+      const byTotal = S.totalLeft <= 0 ? now + S.totalLeft : Infinity;
+      const bySegs = S.idx >= S.segs.length ? S.ce[S.segs.length - 1] : Infinity;
+      S.endAt = Math.min(byTotal, bySegs);
       S.totalLeft = Math.max(0, S.totalLeft);
       S.phase = 'done';
       unlockScreen();
@@ -1033,7 +1107,7 @@
   };
 
   // spans: [{a, b, big, j, t, first, last}]；每滿 60 分鐘多一圈（內圈＝第 1 小時）
-  function ringsMarkup(now, t0, spans, end, showNow) {
+  function ringsMarkup(now, t0, spans, end, showNow, bright) {
     const segs = [];
     let used = 0;
     for (const sp of spans) {
@@ -1064,10 +1138,11 @@
       if (d <= 0.3) return '';
       return `<path d="${arcD(R0 + sg.k * DR, angAt(ps) + g0, d)}" fill="none" stroke="${shade(COLORS[sg.sp.big % COLORS.length], sg.sp.t)}" stroke-width="${TH}" opacity="${past ? 0.28 : 0.95}"/>`;
     };
+    const split = bright ? -Infinity : now;       // bright：全部畫成亮色（結束後的畫面）
     for (const sg of segs) {
-      const pe = Math.min(sg.e, now);
+      const pe = Math.min(sg.e, split);
       if (pe > sg.s) h += piece(sg, sg.s, pe, true);
-      const fs = Math.max(sg.s, now);
+      const fs = Math.max(sg.s, split);
       if (sg.e > fs) h += piece(sg, fs, sg.e, false);
     }
     if (showNow) {
@@ -1083,6 +1158,36 @@
   }
 
   /* ---------- 畫面更新 ---------- */
+  // 時間到之後：維持計時時的時鐘畫面（外圈、開始／結束時間），下方改顯示已超時
+  function renderDone(now) {
+    const cntOf = {}, posc = {}, spans = [];
+    S.segs.forEach(s => { cntOf[s.big] = (cntOf[s.big] || 0) + 1; });
+    S.segs.forEach((s, k) => {
+      const j = (posc[s.big] = (posc[s.big] || 0) + 1);
+      let a, b;
+      if (k < S.idx) { a = S.cs[k]; b = S.ce[k]; }
+      else if (k === S.idx) { a = S.cs[k]; b = S.endAt; }
+      else return;                                   // 沒進行到的段落不畫
+      const m = cntOf[s.big];
+      spans.push({ a, b, big: s.big, j, t: m > 1 ? (j - 1) / (m - 1) : 0.45, first: j === 1, last: j === m });
+    });
+    const t0 = S.cs[0];
+    const r = ringsMarkup(now, t0, spans, S.endAt, true, true);
+    $('rings').innerHTML = r.html;
+    ringCap = Math.max(ringCap, r.used, 1);
+    const ext = R0 + (ringCap - 1) * DR + TH / 2 + 9;
+    $('clockSvg').setAttribute('viewBox', `${-ext} ${-ext} ${ext * 2} ${ext * 2}`);
+    $('startText').textContent = hm(new Date(t0));
+    $('endText').textContent = hm(new Date(S.endAt));
+    $('endLabel').textContent = '結束';
+    const over = Math.max(1, Math.ceil((now - S.endAt) / 60000));
+    $('nowItem').hidden = false;
+    $('nowItem').classList.add('over');
+    $('niLabel').textContent = '課程時間已到';
+    $('niSeg').textContent = `已超時 ${pad(Math.floor(over / 60))}:${pad(over % 60)}`;
+    $('niBig').textContent = '';
+  }
+
   function render(now) {
     const d = new Date(now);
 
@@ -1095,15 +1200,18 @@
     $('setup').hidden = S.phase !== 'idle';
     $('run').hidden = S.phase !== 'running';
     $('done').hidden = S.phase !== 'done';
-    $('endTop').hidden = S.phase !== 'running';
+    $('endTop').hidden = S.phase === 'idle';
 
+    if (S.phase === 'done') { renderDone(now); return; }
     if (S.phase !== 'running') {
       $('rings').innerHTML = '';
       $('nowItem').hidden = true;
       $('clockSvg').setAttribute('viewBox', '-126 -126 252 252');
-      if (S.phase === 'done') $('doneNow').textContent = hm(d);
       return;
     }
+    $('endLabel').textContent = '預計結束';
+    $('niLabel').textContent = '目前進行中';
+    $('nowItem').classList.remove('over');
 
     // 各段的起訖時間（已完成＝實際；進行中＝實際開始＋預計結束；之後＝預計）
     const n = S.segs.length;
@@ -1236,6 +1344,8 @@
         totalTouched = p.value.totalMin != null && Number(p.value.totalMin) > 0;
         totalMin = totalTouched ? Number(p.value.totalMin) : planSum();
       }
+      if (typeof p.value.tplId === 'string' && templates.some(t => t.id === p.value.tplId)) currentTplId = p.value.tplId;
+      $('tplDetails').open = p.value.tplOpen !== false;
     }
     renderTemplates(); renderEditor(); syncTotal();
     $('totalIn').value = fmtMin(totalMin);
