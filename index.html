@@ -144,7 +144,9 @@
   .bighead{display:grid;grid-template-columns:36px auto minmax(0,1fr) auto;gap:6px;align-items:center}
   .bn{font-size:17px;font-weight:600;white-space:nowrap}
   .segrow{display:grid;grid-template-columns:36px minmax(0,1fr) 76px auto 36px;gap:6px;align-items:center;margin-top:8px;background:var(--bg)}
-  .grip{display:flex;align-items:center;justify-content:center;width:36px;height:44px;color:var(--muted);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;border-radius:8px}
+  .grip{display:flex;align-items:center;justify-content:center;width:36px;height:44px;color:var(--muted);cursor:grab;user-select:none;-webkit-user-select:none;border-radius:8px}
+  .segrow,.tpl,.bighead{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .segrow input,.bighead input{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   .grip:active{color:var(--gold)}
   .xbtn{min-height:44px;min-width:36px;padding:0 6px;font-size:26px;line-height:1;color:var(--muted);border-color:transparent}
   .xbtn.armed{color:#ffb4a2;border-color:#ffb4a2;font-size:15px;padding:0 10px}
@@ -188,6 +190,22 @@
   .done-view button{margin-top:36px}
   [hidden]{display:none!important}
 </style>
+<style>
+  /* ---- 課程庫／本次課程 ---- */
+  .seg3{grid-template-columns:repeat(2,1fr)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .chip{min-height:46px;padding:0 14px;border-radius:24px;font-size:18px;display:inline-flex;align-items:center;gap:8px;border-width:1.5px}
+  .chip .cdot{width:12px;height:12px;border-radius:50%;border:2px solid var(--muted);flex:none}
+  .chip .cmin{color:var(--muted);font-size:14px}
+  .chip.on{border-color:var(--c);background:rgba(255,255,255,.07)}
+  .chip.on .cdot{background:var(--c);border-color:var(--c)}
+  .trow{display:grid;grid-template-columns:36px minmax(0,1fr) auto 36px;gap:6px;align-items:center;padding:6px 0 6px 8px;border-left:4px solid var(--c);margin-top:8px;background:var(--bg);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .trow .tlabel{font-size:18px;overflow-wrap:anywhere}
+  .trow .tmin{color:var(--muted);font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ccard{border-left:4px solid var(--line);padding:6px 0 10px 10px;margin-top:16px;background:var(--bg)}
+  .chead{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:6px;align-items:center;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .chead input{-webkit-user-select:text;user-select:text}
+</style>
 </head>
 <body>
 <h1 class="sr">課程計時</h1>
@@ -195,7 +213,7 @@
 
   <!-- 左：指針時鐘 -->
   <section class="clockwrap" aria-label="時鐘">
-    <svg id="clockSvg" viewBox="-126 -126 252 252" role="img" aria-label="指針式時鐘，外圈標示各課程時段">
+    <svg id="clockSvg" viewBox="-126 -126 252 252" role="img" aria-label="指針式時鐘，外圈標示各段課程時段">
       <circle class="face" r="114"/>
       <g id="rings"></g>
       <g id="ticks"></g>
@@ -239,17 +257,26 @@
       </div>
 
       <div class="block">
-        <details class="tpls" id="tplDetails" open>
-          <summary><span class="label" style="font-size:16px">範本<span id="tplCount"></span></span><span class="chev" aria-hidden="true">▾</span></summary>
-          <div id="tplList"></div>
-          <p class="hint" id="tplMsg"></p>
+        <details class="tpls" id="comboDetails" open>
+          <summary><span class="label" style="font-size:16px">常用組合<span id="comboCount"></span></span><span class="chev" aria-hidden="true">▾</span></summary>
+          <div id="comboList"></div>
+          <p class="hint" id="comboMsg"></p>
         </details>
       </div>
 
       <div class="block">
-        <div class="label">大課程與小時間</div>
-        <div id="bigEditor"></div>
-        <button class="addrow" id="addBig">＋ 新增大課程</button>
+        <details class="tpls" id="libDetails">
+          <summary><span class="label" style="font-size:16px">課程庫（設定每個課程的每一段時間）<span id="libCount"></span></span><span class="chev" aria-hidden="true">▾</span></summary>
+          <div id="libEditor"></div>
+          <button class="addrow" id="addCourse">＋ 新增課程</button>
+        </details>
+      </div>
+
+      <div class="block">
+        <div class="label">這次要做的課程</div>
+        <div class="chips" id="chips"></div>
+        <div class="label" style="margin-top:16px">本次順序</div>
+        <div id="timeline"></div>
       </div>
 
       <div class="block">
@@ -265,12 +292,12 @@
       </div>
 
       <div class="block">
-        <div class="curtpl" id="curTpl" hidden>目前範本：<b id="curTplName"></b></div>
-        <button class="wide" id="tplOverwrite" hidden style="margin-bottom:14px">覆蓋</button>
-        <div class="label" id="saveLabel">存成範本</div>
+        <div class="curtpl" id="curCombo" hidden>目前組合：<b id="curComboName"></b></div>
+        <button class="wide" id="comboOverwrite" hidden style="margin-bottom:14px">覆蓋</button>
+        <div class="label" id="saveLabel">存成常用組合</div>
         <div class="saverow">
-          <input type="text" id="tplName" maxlength="30" placeholder="新範本名稱，例如「臉部＋肩頸」">
-          <button id="tplSave">存起來</button>
+          <input type="text" id="comboName" maxlength="30" placeholder="組合名稱，例如「臉部＋肩頸」">
+          <button id="comboSave">存起來</button>
         </div>
         <p class="hint" id="saveMsg"></p>
       </div>
@@ -280,7 +307,7 @@
 
       <details class="bk">
         <summary>備份與還原</summary>
-        <p class="hint">把備份文字貼到備忘錄保存。換手機或資料不見時，把文字貼回下面的框框，再按「還原」。</p>
+        <p class="hint">把備份文字貼到備忘錄保存。換手機或資料不見時，把文字貼回下面的框框，再按「還原」（會取代目前的課程庫和常用組合）。</p>
         <textarea id="bkText" spellcheck="false" placeholder="備份文字會顯示在這裡"></textarea>
         <div class="row">
           <button class="small" id="bkMake">產生備份</button>
@@ -301,13 +328,6 @@
       </div>
 
       <div class="block">
-        <div class="label"><span id="bigName">第 1 大課程</span> 剩餘<span class="tag quiet" id="bigTag" hidden>已暫停</span></div>
-        <div class="valrow">
-          <div class="big bigc" id="bigLeft">0</div>
-        </div>
-      </div>
-
-      <div class="block">
         <div class="label"><span id="segName">第 1 段</span> 剩餘<span class="tag quiet" id="courseTag" hidden>已暫停</span><span class="tag" id="switchTag" hidden></span></div>
         <div class="valrow">
           <div class="big seg" id="courseLeft">0</div>
@@ -324,8 +344,7 @@
         <div class="label">增加時間（分鐘）</div>
         <div class="seg3">
           <button id="modeExt" class="on" aria-pressed="true">延長這一段</button>
-          <button id="modeSeg" aria-pressed="false">這個大課程加一段</button>
-          <button id="modeBig" aria-pressed="false">最後加大課程</button>
+          <button id="modeEnd" aria-pressed="false">最後加一段</button>
         </div>
         <div class="quick">
           <button data-add="10">+10</button>
@@ -365,20 +384,10 @@
   const fmtMin = m => Number.isInteger(m) ? String(m) : String(Math.round(m * 10) / 10);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
-  const COLORS = ['#7cc4c8', '#b4a6e6', '#e8a9b6', '#a9d18e'];
-  // 同一個大課程裡，小時間由深到淺：t=0 最深，t=1 最淺
-  function shade(hex, t) {
-    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, dd = mx - mn;
-    let h = 0, sat = 0;
-    if (dd) {
-      sat = dd / (1 - Math.abs(2 * l0 - 1));
-      if (mx === r) h = ((g - b) / dd) % 6; else if (mx === g) h = (b - r) / dd + 2; else h = (r - g) / dd + 4;
-      h *= 60; if (h < 0) h += 360;
-    }
-    const l = 0.36 + 0.50 * t;
-    return `hsl(${Math.round(h)}, ${Math.round(Math.min(1, sat) * 100)}%, ${Math.round(l * 100)}%)`;
-  }
+  const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+  const COLORS = ['#7cc4c8', '#b4a6e6', '#e8a9b6', '#a9d18e', '#f0b27a', '#86b4ef'];
+  const NEUTRAL = '#9fb3b3';
+  const colorHex = i => (i == null || i < 0) ? NEUTRAL : COLORS[i % COLORS.length];
 
   /* ---------- 時鐘面板 ---------- */
   const NS = 'http://www.w3.org/2000/svg';
@@ -457,76 +466,71 @@
     try { await store.del(key); } catch (e) {}
   }
 
-  /* ---------- 設定資料 ---------- */
-  const MAXBIG = 8, MAXSEG = 12;
-  const mkSeg = (min = 20, name = '') => ({ name, min });
-  let plan = { bigs: [
-    { name: '', segs: [mkSeg(20), mkSeg(35)] },
-    { name: '', segs: [mkSeg(30), mkSeg(15)] }
-  ] };
-  let totalMin = 100, totalTouched = false;
-  let templates = [];
-  let currentTplId = null;     // 目前載入／正在編輯的是哪一個範本
+  /* ---------- 資料：課程庫、本次順序、常用組合 ---------- */
+  const MAXC = 12, MAXS = 12;
+  let library = [];            // [{id, name, segs:[{id, name, min}]}]
+  let timeline = [];           // 本次順序：[{c: 課程id, s: 段落id}]，可跨課程穿插
+  let colorOf = {};            // 課程id -> 顏色編號（依這次選擇的順序）
+  let combos = [];             // [{id, name, items:[{c,s}], totalMin}]
+  let totalMin = 0, totalTouched = false;
+  let currentComboId = null;
 
-  const sumBig = b => b.segs.reduce((a, s) => a + (s.min || 0), 0);
-  const planSum = () => plan.bigs.reduce((a, b) => a + sumBig(b), 0);
-  const syncTotal = () => { if (!totalTouched) { totalMin = planSum(); $('totalIn').value = fmtMin(totalMin); } };
-
-  function cleanPlan(p) {
-    if (!p || !Array.isArray(p.bigs) || !p.bigs.length) return null;
-    const bigs = p.bigs.slice(0, MAXBIG).map(b => ({
-      name: String((b && b.name) || '').slice(0, 20),
-      segs: (Array.isArray(b && b.segs) ? b.segs : []).slice(0, MAXSEG).map(s => ({
-        name: String((s && s.name) || '').slice(0, 20),
-        min: Math.max(0, Number(s && s.min) || 0)
-      }))
-    }));
-    bigs.forEach(b => { if (!b.segs.length) b.segs.push(mkSeg(20)); });
-    return { bigs };
+  const courseName = (c, ci) => c.name || `課程${ci + 1}`;
+  const sumC = c => c.segs.reduce((a, s) => a + (s.min || 0), 0);
+  const segLabel = (c, ci, si, s) => `${courseName(c, ci)}-${si + 1}${s.name ? ' ' + s.name : ''}`;
+  function findSeg(it) {
+    const ci = library.findIndex(c => c.id === it.c);
+    if (ci < 0) return null;
+    const c = library[ci];
+    const si = c.segs.findIndex(x => x.id === it.s);
+    return si < 0 ? null : { c, ci, s: c.segs[si], si };
   }
-  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  function cleanTpl(t) {
-    const cp = cleanPlan(t);
-    const name = String((t && t.name) || '').trim().slice(0, 30);
-    if (!cp || !name) return null;
-    const tm = t.totalMin != null ? Number(t.totalMin) : null;
-    return { id: t.id || newId(), name, bigs: cp.bigs, totalMin: tm > 0 ? tm : null };
+  const planSum = () => timeline.reduce((a, it) => { const f = findSeg(it); return a + (f ? f.s.min || 0 : 0); }, 0);
+  const syncTotal = () => { if (!totalTouched) { totalMin = planSum(); $('totalIn').value = totalMin ? fmtMin(totalMin) : ''; } };
+  function updatePreview() {
+    const end = new Date(Date.now() + totalMin * 60000);
+    $('preview').textContent = totalMin > 0
+      ? `全部加總 ${fmtMin(planSum())} 分。若現在開始，預計 ${hm(end)} 結束。`
+      : '';
   }
-  const currentPlanData = () => ({ bigs: plan.bigs, totalMin: totalTouched ? totalMin : null, tplId: currentTplId, tplOpen: $('tplDetails').open });
-
-  let planTimer = null;
-  function scheduleSavePlan() {
-    clearTimeout(planTimer);
-    planTimer = setTimeout(() => save('plan-v1', currentPlanData()), 700);
+  function assignColor(cid) {
+    const used = new Set(Object.values(colorOf));
+    for (let i = 0; i < COLORS.length; i++) if (!used.has(i)) return i;
+    return Object.keys(colorOf).length % COLORS.length;
   }
-  function planChanged() {
-    syncTotal();
-    updatePreview();
-    scheduleSavePlan();
+  function pruneTimeline() {
+    timeline = timeline.filter(findSeg);
+    for (const cid of Object.keys(colorOf)) if (!timeline.some(it => it.c === cid)) delete colorOf[cid];
+    timeline.forEach(it => { if (colorOf[it.c] == null) colorOf[it.c] = assignColor(it.c); });
   }
 
-  /* ---------- 設定畫面：編輯大課程與小時間 ---------- */
-  let armedBig = -1, armedBigTimer = null;
+  const planData = () => ({
+    timeline, colorOf, totalMin: totalTouched ? totalMin : null, comboId: currentComboId,
+    comboOpen: $('comboDetails').open, libOpen: $('libDetails').open
+  });
+  let planTimer = null, libTimer = null;
+  const scheduleSavePlan = () => { clearTimeout(planTimer); planTimer = setTimeout(() => save('plan-v2', planData()), 700); };
+  const scheduleSaveLib = () => { clearTimeout(libTimer); libTimer = setTimeout(() => save('library-v1', library), 700); };
+  function planChanged() { syncTotal(); updatePreview(); scheduleSavePlan(); }
 
-  // 用手指／滑鼠拖曳「≡」重新排序（手機也能用）
-  function makeSortable(container, itemSel, handleSel, onMove) {
-    container.addEventListener('pointerdown', ev => {
-      const handle = ev.target.closest(handleSel);
-      if (!handle || !container.contains(handle)) return;
-      const item = handle.closest(itemSel);
-      if (!item || item.parentElement !== container) return;
+  /* ---------- 重新排序：手機「長按」那一列就能拖曳（平常往下滑仍是捲動）；電腦用滑鼠抓住 ≡ 拖曳 ---------- */
+  // pressSel：長按可以抓起的區域；gripSel：滑鼠用的把手；onMove(from, to)：放開後的回呼
+  function makeSortable(container, itemSel, pressSel, gripSel, onMove) {
+    const HOLD_MS = 350, SLOP = 10;
+
+    function startDrag(item, clientY) {
       const items = [...container.children].filter(el => el.matches(itemSel));
-      if (items.length < 2) return;
-      ev.preventDefault();
+      if (items.length < 2) return null;
       const from = items.indexOf(item);
       const top0 = items.map(el => el.getBoundingClientRect().top + window.scrollY);
       const hgt = items.map(el => el.offsetHeight);
       const mid0 = items.map((el, i) => top0[i] + hgt[i] / 2);
       const shift = hgt[from] + (parseFloat(getComputedStyle(item).marginTop) || 0);
-      const startY = ev.clientY + window.scrollY;
-      let lastClient = ev.clientY, curY = startY, to = from, active = true, raf = 0;
+      const startY = clientY + window.scrollY;
+      let lastClient = clientY, curY = startY, to = from, active = true, raf = 0;
       container.classList.add('sorting');
       item.classList.add('dragging');
+      try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
 
       const move = () => {
         const dy = curY - startY;
@@ -555,113 +559,239 @@
         move();
         raf = requestAnimationFrame(loop);
       };
-      const onPtrMove = e => { if (e.pointerId !== ev.pointerId) return; e.preventDefault(); lastClient = e.clientY; curY = e.clientY + window.scrollY; };
-      const finish = e => {
-        if (e.pointerId !== ev.pointerId) return;
-        active = false;
-        cancelAnimationFrame(raf);
-        window.removeEventListener('pointermove', onPtrMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
-        container.classList.remove('sorting');
-        items.forEach(el => { el.style.transform = ''; el.classList.remove('dragging'); });
-        if (e.type === 'pointerup' && to !== from) onMove(from, to);
-      };
-      window.addEventListener('pointermove', onPtrMove, { passive: false });
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', finish);
       raf = requestAnimationFrame(loop);
+      return {
+        update(y) { lastClient = y; curY = y + window.scrollY; },
+        finish(commit) {
+          if (!active) return;
+          active = false;
+          cancelAnimationFrame(raf);
+          container.classList.remove('sorting');
+          items.forEach(el => { el.style.transform = ''; el.classList.remove('dragging'); });
+          if (commit && to !== from) onMove(from, to);
+        }
+      };
+    }
+
+    // 滑鼠：按住 ≡ 直接拖
+    container.addEventListener('pointerdown', ev => {
+      if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+      const grip = ev.target.closest(gripSel);
+      if (!grip || !container.contains(grip)) return;
+      const item = grip.closest(itemSel);
+      if (!item || item.parentElement !== container) return;
+      ev.preventDefault();
+      const ctl = startDrag(item, ev.clientY);
+      if (!ctl) return;
+      const mv = e => ctl.update(e.clientY);
+      const up = e => {
+        window.removeEventListener('pointermove', mv);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        ctl.finish(e.type === 'pointerup');
+      };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+
+    // 手指：長按後才抓起；還沒抓起前手指一滑動就當作捲動
+    let timer = 0, pending = null, sx = 0, sy = 0, cy = 0, tid = null, ctl = null;
+    const cancelTimer = () => { clearTimeout(timer); timer = 0; pending = null; };
+    container.addEventListener('touchstart', ev => {
+      if (ctl || ev.touches.length !== 1) return;
+      const tg = ev.target;
+      if (!(tg instanceof Element)) return;
+      if (tg.closest('input,textarea,select,button,a,label')) return;
+      const zone = tg.closest(pressSel);
+      if (!zone || !container.contains(zone)) return;
+      const item = zone.closest(itemSel);
+      if (!item || item.parentElement !== container) return;
+      const t = ev.touches[0];
+      sx = t.clientX; sy = cy = t.clientY; tid = t.identifier; pending = item;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = 0;
+        if (!pending) return;
+        ctl = startDrag(pending, cy);
+        pending = null;
+      }, HOLD_MS);
+    }, { passive: true });
+    container.addEventListener('touchmove', ev => {
+      const t = [...ev.touches].find(x => x.identifier === tid) || ev.touches[0];
+      if (!t) return;
+      if (ctl) { ev.preventDefault(); ctl.update(t.clientY); return; }   // 抓起後不讓頁面跟著捲動
+      if (pending) {
+        if (Math.hypot(t.clientX - sx, t.clientY - sy) > SLOP) cancelTimer();
+        else cy = t.clientY;
+      }
+    }, { passive: false });
+    const end = ev => {
+      cancelTimer();
+      if (ctl) {
+        const c = ctl; ctl = null;
+        if (ev.cancelable) ev.preventDefault();
+        c.finish(ev.type === 'touchend');
+      }
+    };
+    container.addEventListener('touchend', end);
+    container.addEventListener('touchcancel', end);
+    container.addEventListener('contextmenu', ev => {
+      const tg = ev.target;
+      if (tg instanceof Element && !tg.closest('input,textarea') && tg.closest(pressSel)) ev.preventDefault();
     });
   }
   const moveItem = (arr, from, to) => { arr.splice(to, 0, arr.splice(from, 1)[0]); };
   const GRIP = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
-  function renderEditor() {
-    const box = $('bigEditor');
-    box.innerHTML = '';
-    plan.bigs.forEach((b, bi) => {
-      const d = document.createElement('div');
-      d.className = 'bigbox';
-      d.style.setProperty('--c', COLORS[bi % COLORS.length]);
-      d.innerHTML = `<div class="bighead">
-          <span class="grip big-grip" role="img" aria-label="拖曳調整大課程順序">${GRIP}</span>
-          <span class="bn">大課程 ${bi + 1}</span>
-          <input type="text" class="nm" maxlength="20" placeholder="名稱（選填）" aria-label="大課程 ${bi + 1} 名稱">
-          <button class="xbtn bigx" aria-label="刪除大課程 ${bi + 1}">×</button>
-        </div>
-        <div class="segs"></div>
-        <button class="addrow addseg">＋ 新增小時間</button>
-        <div class="bigfoot label">合計 <span class="subtot">${fmtMin(sumBig(b))}</span> 分</div>`;
-      const nm = d.querySelector('.nm');
-      nm.value = b.name;
-      nm.addEventListener('input', () => { b.name = nm.value; scheduleSavePlan(); });
+  /* ---------- 課程庫 ---------- */
+  let armedCourse = null, armedCourseTimer = null;
+  const newSeg = () => ({ id: uid(), name: '', min: 20 });
 
-      const bx = d.querySelector('.bigx');
-      bx.disabled = plan.bigs.length <= 1;
-      if (armedBig === bi) { bx.classList.add('armed'); bx.textContent = '確定刪除？'; }
-      bx.onclick = () => {
-        if (plan.bigs.length <= 1) return;
-        if (armedBig !== bi) {
-          armedBig = bi;
-          clearTimeout(armedBigTimer);
-          armedBigTimer = setTimeout(() => { armedBig = -1; renderEditor(); }, 3500);
-          renderEditor();
+  // 改了課程庫之後，要同步更新「選課程」「本次順序」「總時間」
+  function libLight() {
+    renderChips(); renderTimeline(); syncTotal(); updatePreview();
+    renderCombos();
+    scheduleSaveLib(); scheduleSavePlan();
+  }
+  function libChanged() {
+    pruneTimeline();
+    $('libCount').textContent = `（${library.length}）`;
+    renderLibrary();
+    libLight();
+  }
+  function renderLibrary() {
+    const box = $('libEditor');
+    box.innerHTML = '';
+    $('libCount').textContent = `（${library.length}）`;
+    library.forEach((c, ci) => {
+      const d = document.createElement('div');
+      d.className = 'ccard';
+      d.innerHTML = `<div class="chead">
+          <span class="grip course-grip" role="img" aria-label="長按拖曳調整課程順序">${GRIP}</span>
+          <input type="text" class="cnm" maxlength="20" aria-label="課程名稱">
+          <button class="xbtn cx" aria-label="刪除這個課程">×</button>
+        </div>
+        <div class="csegs"></div>
+        <button class="addrow addseg">＋ 新增一段</button>
+        <div class="bigfoot label">合計 <span class="subtot">${fmtMin(sumC(c))}</span> 分</div>`;
+      const nm = d.querySelector('.cnm');
+      nm.placeholder = `課程名稱，例如 ${'ABCDEFGH'[ci] || '臉部'}`;
+      nm.value = c.name;
+      nm.addEventListener('input', () => { c.name = nm.value; libLight(); });
+
+      const cx = d.querySelector('.cx');
+      if (armedCourse === c.id) { cx.classList.add('armed'); cx.textContent = '確定刪除？'; }
+      cx.onclick = () => {
+        if (armedCourse !== c.id) {
+          armedCourse = c.id;
+          clearTimeout(armedCourseTimer);
+          armedCourseTimer = setTimeout(() => { armedCourse = null; renderLibrary(); }, 3500);
+          renderLibrary();
           return;
         }
-        armedBig = -1; clearTimeout(armedBigTimer);
-        plan.bigs.splice(bi, 1);
-        renderEditor(); planChanged();
+        armedCourse = null; clearTimeout(armedCourseTimer);
+        library.splice(ci, 1);
+        libChanged();
       };
 
-      const segsBox = d.querySelector('.segs');
-      b.segs.forEach((s, si) => {
+      const segsBox = d.querySelector('.csegs');
+      c.segs.forEach((s, si) => {
         const r = document.createElement('div');
         r.className = 'segrow';
-        r.innerHTML = `<span class="grip seg-grip" role="img" aria-label="拖曳調整順序">${GRIP}</span>
-          <input type="text" class="snm" maxlength="20" placeholder="第 ${si + 1} 段（名稱選填）" aria-label="第 ${si + 1} 段名稱">
+        r.innerHTML = `<span class="grip seg-grip" role="img" aria-label="長按拖曳調整順序">${GRIP}</span>
+          <input type="text" class="snm" maxlength="20" aria-label="第 ${si + 1} 段名稱">
           <input type="number" class="smin" inputmode="decimal" min="1" step="any" aria-label="第 ${si + 1} 段分鐘數">
           <span class="unit">分</span>
           <button class="xbtn segx" aria-label="刪除第 ${si + 1} 段">×</button>`;
         const sn = r.querySelector('.snm'), sm = r.querySelector('.smin'), sx = r.querySelector('.segx');
+        sn.placeholder = `${courseName(c, ci)}-${si + 1}（名稱選填）`;
         sn.value = s.name;
         sm.value = s.min ? fmtMin(s.min) : '';
-        sn.addEventListener('input', () => { s.name = sn.value; scheduleSavePlan(); });
+        sn.addEventListener('input', () => { s.name = sn.value; libLight(); });
         sm.addEventListener('input', () => {
           s.min = parseFloat(sm.value) || 0;
-          d.querySelector('.subtot').textContent = fmtMin(sumBig(b));
-          planChanged();
+          d.querySelector('.subtot').textContent = fmtMin(sumC(c));
+          libLight();
         });
-        sx.disabled = b.segs.length <= 1;
-        sx.onclick = () => {
-          if (b.segs.length <= 1) return;
-          b.segs.splice(si, 1);
-          renderEditor(); planChanged();
-        };
+        sx.disabled = c.segs.length <= 1;
+        sx.onclick = () => { if (c.segs.length > 1) { c.segs.splice(si, 1); libChanged(); } };
         segsBox.appendChild(r);
       });
-      makeSortable(segsBox, '.segrow', '.seg-grip', (from, to) => { moveItem(b.segs, from, to); renderEditor(); planChanged(); });
+      makeSortable(segsBox, '.segrow', '.segrow', '.seg-grip', (from, to) => { moveItem(c.segs, from, to); libChanged(); });
 
       const add = d.querySelector('.addseg');
-      add.disabled = b.segs.length >= MAXSEG;
-      add.onclick = () => {
-        if (b.segs.length >= MAXSEG) return;
-        b.segs.push(mkSeg(20));
-        renderEditor(); planChanged();
-      };
+      add.disabled = c.segs.length >= MAXS;
+      add.onclick = () => { if (c.segs.length < MAXS) { c.segs.push(newSeg()); libChanged(); } };
       box.appendChild(d);
     });
-    $('addBig').disabled = plan.bigs.length >= MAXBIG;
+    $('addCourse').disabled = library.length >= MAXC;
   }
-  makeSortable($('bigEditor'), '.bigbox', '.big-grip', (from, to) => {
-    moveItem(plan.bigs, from, to);
-    armedBig = -1;
-    renderEditor(); planChanged();
-  });
-  $('addBig').onclick = () => {
-    if (plan.bigs.length >= MAXBIG) return;
-    plan.bigs.push({ name: '', segs: [mkSeg(20)] });
-    renderEditor(); planChanged();
+  makeSortable($('libEditor'), '.ccard', '.chead', '.course-grip', (from, to) => { moveItem(library, from, to); libChanged(); });
+  $('addCourse').onclick = () => {
+    if (library.length >= MAXC) return;
+    library.push({ id: uid(), name: '', segs: [newSeg()] });
+    libChanged();
   };
+  $('libDetails').addEventListener('toggle', scheduleSavePlan);
+
+  /* ---------- 這次要做的課程：選課程 + 本次順序 ---------- */
+  function renderChips() {
+    const box = $('chips');
+    box.innerHTML = '';
+    if (!library.length) {
+      box.innerHTML = '<p class="hint" style="margin-top:0">還沒有課程。請先打開上面的「課程庫」，新增課程和每一段的時間。</p>';
+      return;
+    }
+    library.forEach((c, ci) => {
+      const on = timeline.some(it => it.c === c.id);
+      const b = document.createElement('button');
+      b.className = 'chip' + (on ? ' on' : '');
+      if (on) b.style.setProperty('--c', colorHex(colorOf[c.id]));
+      b.innerHTML = `<i class="cdot"></i><span></span><span class="cmin">${fmtMin(sumC(c))} 分</span>`;
+      b.querySelector('span').textContent = courseName(c, ci);
+      b.setAttribute('aria-pressed', on);
+      b.onclick = () => toggleCourse(c);
+      box.appendChild(b);
+    });
+  }
+  function toggleCourse(c) {
+    if (timeline.some(it => it.c === c.id)) {
+      timeline = timeline.filter(it => it.c !== c.id);
+      delete colorOf[c.id];
+    } else {
+      colorOf[c.id] = assignColor(c.id);
+      c.segs.forEach(s => timeline.push({ c: c.id, s: s.id }));
+    }
+    renderChips(); renderTimeline(); planChanged();
+  }
+  function renderTimeline() {
+    const box = $('timeline');
+    box.innerHTML = '';
+    if (!timeline.length) {
+      box.innerHTML = '<p class="hint" style="margin-top:6px">選好課程後，每一段會排在這裡。</p>';
+      return;
+    }
+    timeline.forEach((it, i) => {
+      const f = findSeg(it);
+      if (!f) return;
+      const r = document.createElement('div');
+      r.className = 'trow';
+      r.style.setProperty('--c', colorHex(colorOf[it.c]));
+      r.innerHTML = `<span class="grip tgrip" role="img" aria-label="長按拖曳調整順序">${GRIP}</span>
+        <span class="tlabel"></span><span class="tmin"></span>
+        <button class="xbtn tx" aria-label="這次不做這一段">×</button>`;
+      r.querySelector('.tlabel').textContent = segLabel(f.c, f.ci, f.si, f.s);
+      r.querySelector('.tmin').textContent = `${fmtMin(f.s.min || 0)} 分`;
+      r.querySelector('.tx').onclick = () => {
+        timeline.splice(i, 1);
+        if (!timeline.some(x => x.c === it.c)) delete colorOf[it.c];
+        renderChips(); renderTimeline(); planChanged();
+      };
+      box.appendChild(r);
+    });
+  }
+  makeSortable($('timeline'), '.trow', '.trow', '.tgrip', (from, to) => { moveItem(timeline, from, to); renderTimeline(); planChanged(); });
 
   $('totalIn').addEventListener('input', e => {
     totalTouched = true;
@@ -671,146 +801,181 @@
   });
   $('syncTotal').onclick = () => { totalTouched = false; syncTotal(); updatePreview(); scheduleSavePlan(); };
 
-  function updatePreview() {
-    const end = new Date(Date.now() + totalMin * 60000);
-    $('preview').textContent = totalMin > 0
-      ? `全部加總 ${fmtMin(planSum())} 分。若現在開始，預計 ${hm(end)} 結束。`
-      : '';
-  }
-
-  /* ---------- 範本 ---------- */
+  /* ---------- 常用組合 ---------- */
   let armedId = null, armTimer = null, armedOver = false, overTimer = null;
-  const tplSummary = t => {
-    const segs = t.bigs.reduce((a, b) => a + b.segs.length, 0);
-    const sum = t.bigs.reduce((a, b) => a + sumBig(b), 0);
-    return `${t.bigs.length} 個大課程・${segs} 段・共 ${fmtMin(sum)} 分`;
+  const comboStats = t => {
+    let n = 0, sum = 0; const cs = new Set();
+    t.items.forEach(it => { const f = findSeg(it); if (f) { n++; sum += f.s.min || 0; cs.add(it.c); } });
+    return { n, sum, cs: cs.size, missing: t.items.length - n };
   };
-  function updateTplUI() {
-    const cur = templates.find(t => t.id === currentTplId);
-    if (!cur) currentTplId = null;
-    $('tplCount').textContent = `（${templates.length}）`;
-    $('curTpl').hidden = !cur;
-    $('tplOverwrite').hidden = !cur;
+  const comboSummary = t => {
+    const x = comboStats(t);
+    return `${x.cs} 個課程・${x.n} 段・共 ${fmtMin(x.sum)} 分${x.missing ? `（${x.missing} 段已不存在）` : ''}`;
+  };
+  function updateComboUI() {
+    const cur = combos.find(t => t.id === currentComboId);
+    if (!cur) currentComboId = null;
+    $('comboCount').textContent = `（${combos.length}）`;
+    $('curCombo').hidden = !cur;
+    $('comboOverwrite').hidden = !cur;
     if (cur) {
-      $('curTplName').textContent = cur.name;
-      $('tplOverwrite').textContent = armedOver ? `確定覆蓋「${cur.name}」？` : `覆蓋「${cur.name}」`;
-      $('tplOverwrite').classList.toggle('armed', armedOver);
+      $('curComboName').textContent = cur.name;
+      $('comboOverwrite').textContent = armedOver ? `確定覆蓋「${cur.name}」？` : `覆蓋「${cur.name}」`;
+      $('comboOverwrite').classList.toggle('armed', armedOver);
     }
-    $('saveLabel').textContent = cur ? '或另存成新範本' : '存成範本';
-    $('tplSave').textContent = cur ? '另存新範本' : '存起來';
+    $('saveLabel').textContent = cur ? '或另存成新組合' : '存成常用組合';
+    $('comboSave').textContent = cur ? '另存新組合' : '存起來';
   }
-  function renderTemplates() {
-    const box = $('tplList');
+  function renderCombos() {
+    const box = $('comboList');
     box.innerHTML = '';
-    if (!templates.length) {
-      box.innerHTML = '<p class="hint" style="margin-top:4px">還沒有範本。設定好之後，往下找「存成範本」取個名字存起來。</p>';
+    if (!combos.length) {
+      box.innerHTML = '<p class="hint" style="margin-top:4px">還沒有常用組合。選好課程、排好順序後，往下找「存成常用組合」取個名字存起來。</p>';
     }
-    templates.forEach(t => {
+    combos.forEach(t => {
       const r = document.createElement('div');
-      r.className = 'tpl' + (t.id === currentTplId ? ' cur' : '');
+      r.className = 'tpl' + (t.id === currentComboId ? ' cur' : '');
       const grip = document.createElement('span');
       grip.className = 'grip tpl-grip';
       grip.setAttribute('role', 'img');
-      grip.setAttribute('aria-label', '拖曳調整順序');
+      grip.setAttribute('aria-label', '長按拖曳調整順序');
       grip.innerHTML = GRIP;
       const info = document.createElement('div');
       const n = document.createElement('div'); n.className = 'tname'; n.textContent = t.name;
-      const sm = document.createElement('div'); sm.className = 'tsum'; sm.textContent = tplSummary(t);
+      const sm = document.createElement('div'); sm.className = 'tsum'; sm.textContent = comboSummary(t);
       info.append(n, sm);
       const lb = document.createElement('button'); lb.className = 'small'; lb.textContent = '載入';
       const xb = document.createElement('button'); xb.className = 'xbtn' + (armedId === t.id ? ' armed' : '');
       xb.textContent = armedId === t.id ? '確定刪除？' : '×';
-      xb.setAttribute('aria-label', `刪除範本「${t.name}」`);
-      lb.onclick = () => loadTpl(t);
-      xb.onclick = () => delTpl(t);
+      xb.setAttribute('aria-label', `刪除組合「${t.name}」`);
+      lb.onclick = () => loadCombo(t);
+      xb.onclick = () => delCombo(t);
       r.append(grip, info, lb, xb);
       box.appendChild(r);
     });
-    updateTplUI();
+    updateComboUI();
   }
-  makeSortable($('tplList'), '.tpl', '.tpl-grip', (from, to) => {
-    moveItem(templates, from, to);
-    renderTemplates();
-    save('templates-v1', templates);
+  makeSortable($('comboList'), '.tpl', '.tpl', '.tpl-grip', (from, to) => {
+    moveItem(combos, from, to);
+    renderCombos();
+    save('combos-v1', combos);
   });
-  $('tplDetails').addEventListener('toggle', scheduleSavePlan);
+  $('comboDetails').addEventListener('toggle', scheduleSavePlan);
 
-  function loadTpl(t) {
-    plan = { bigs: clone(t.bigs) };
+  function loadCombo(t) {
+    const items = t.items.filter(findSeg).map(it => ({ c: it.c, s: it.s }));
+    const missing = t.items.length - items.length;
+    timeline = items;
+    colorOf = {};
+    items.forEach(it => { if (colorOf[it.c] == null) colorOf[it.c] = assignColor(it.c); });
     totalTouched = t.totalMin != null;
     totalMin = totalTouched ? t.totalMin : planSum();
-    $('totalIn').value = fmtMin(totalMin);
-    currentTplId = t.id;
+    $('totalIn').value = totalMin ? fmtMin(totalMin) : '';
+    currentComboId = t.id;
     armedOver = false;
-    renderEditor();
-    syncTotal();
-    updatePreview();
-    renderTemplates();
-    scheduleSavePlan();
-    $('tplMsg').textContent = `已載入「${t.name}」，可以直接開始，或再調整。`;
+    renderChips(); renderTimeline(); renderCombos();
+    syncTotal(); updatePreview(); scheduleSavePlan();
+    $('comboMsg').textContent = `已載入「${t.name}」${missing ? `（有 ${missing} 段已經不在課程庫，已略過）` : '，可以直接開始，或再調整。'}`;
     $('saveMsg').textContent = '';
   }
-  async function delTpl(t) {
+  async function delCombo(t) {
     if (armedId !== t.id) {
       armedId = t.id;
       clearTimeout(armTimer);
-      armTimer = setTimeout(() => { armedId = null; renderTemplates(); }, 3500);
-      renderTemplates();
+      armTimer = setTimeout(() => { armedId = null; renderCombos(); }, 3500);
+      renderCombos();
       return;
     }
     armedId = null;
-    templates = templates.filter(x => x.id !== t.id);
-    if (currentTplId === t.id) currentTplId = null;
-    renderTemplates();
+    combos = combos.filter(x => x.id !== t.id);
+    if (currentComboId === t.id) currentComboId = null;
+    renderCombos();
     scheduleSavePlan();
-    const ok = await save('templates-v1', templates);
-    $('tplMsg').textContent = ok ? `已刪除「${t.name}」` : '已從清單移除，但無法永久儲存。';
+    const ok = await save('combos-v1', combos);
+    $('comboMsg').textContent = ok ? `已刪除「${t.name}」` : '已從清單移除，但無法永久儲存。';
   }
-  const planInvalid = () => plan.bigs.some(b => b.segs.some(s => !(s.min > 0)));
+  const timelineInvalid = () => !timeline.length || timeline.some(it => { const f = findSeg(it); return !f || !(f.s.min > 0); });
 
-  // 另存成新範本
-  $('tplSave').onclick = async () => {
-    const name = $('tplName').value.trim().slice(0, 30);
-    if (!name) { $('saveMsg').textContent = '請先幫新範本取個名字。'; return; }
-    if (planInvalid()) { $('saveMsg').textContent = '每一段的分鐘數都要填大於 0 的數字才能存。'; return; }
-    if (templates.some(t => t.name === name)) {
-      $('saveMsg').textContent = `已經有叫「${name}」的範本了，請換個名字${currentTplId ? '，或用上面的「覆蓋」' : ''}。`;
+  $('comboSave').onclick = async () => {
+    const name = $('comboName').value.trim().slice(0, 30);
+    if (!name) { $('saveMsg').textContent = '請先幫新組合取個名字。'; return; }
+    if (timelineInvalid()) { $('saveMsg').textContent = '請先選好課程，而且每一段的分鐘數都要大於 0。'; return; }
+    if (combos.some(t => t.name === name)) {
+      $('saveMsg').textContent = `已經有叫「${name}」的組合了，請換個名字${currentComboId ? '，或用上面的「覆蓋」' : ''}。`;
       return;
     }
-    const entry = { id: newId(), name, bigs: clone(plan.bigs), totalMin: totalTouched ? totalMin : null };
-    templates.push(entry);
-    currentTplId = entry.id;
+    const entry = { id: uid(), name, items: clone(timeline), totalMin: totalTouched ? totalMin : null };
+    combos.push(entry);
+    currentComboId = entry.id;
     armedOver = false;
-    renderTemplates();
+    renderCombos();
     scheduleSavePlan();
-    const ok = await save('templates-v1', templates);
-    $('saveMsg').textContent = ok ? `已另存成新範本「${name}」` : '已加到清單，但無法永久儲存（可用下方備份）。';
-    if (ok) $('tplName').value = '';
+    const ok = await save('combos-v1', combos);
+    $('saveMsg').textContent = ok ? `已另存成新組合「${name}」` : '已加到清單，但無法永久儲存（可用下方備份）。';
+    if (ok) $('comboName').value = '';
   };
-
-  // 覆蓋原本的範本（要按兩次確認）
-  $('tplOverwrite').onclick = async () => {
-    const t = templates.find(x => x.id === currentTplId);
+  $('comboOverwrite').onclick = async () => {
+    const t = combos.find(x => x.id === currentComboId);
     if (!t) return;
-    if (planInvalid()) { $('saveMsg').textContent = '每一段的分鐘數都要填大於 0 的數字才能存。'; return; }
+    if (timelineInvalid()) { $('saveMsg').textContent = '請先選好課程，而且每一段的分鐘數都要大於 0。'; return; }
     if (!armedOver) {
       armedOver = true;
       clearTimeout(overTimer);
-      overTimer = setTimeout(() => { armedOver = false; updateTplUI(); }, 3500);
-      updateTplUI();
+      overTimer = setTimeout(() => { armedOver = false; updateComboUI(); }, 3500);
+      updateComboUI();
       return;
     }
     armedOver = false; clearTimeout(overTimer);
-    t.bigs = clone(plan.bigs);
+    t.items = clone(timeline);
     t.totalMin = totalTouched ? totalMin : null;
-    renderTemplates();
-    const ok = await save('templates-v1', templates);
+    renderCombos();
+    const ok = await save('combos-v1', combos);
     $('saveMsg').textContent = ok ? `已覆蓋「${t.name}」` : '已更新清單，但無法永久儲存（可用下方備份）。';
   };
 
+  /* ---------- 資料整理（讀取舊資料、備份還原用） ---------- */
+  const cleanLibrary = arr => (Array.isArray(arr) ? arr : []).slice(0, MAXC).map(c => {
+    const segs = (Array.isArray(c && c.segs) ? c.segs : []).slice(0, MAXS).map(s => ({
+      id: String((s && s.id) || uid()),
+      name: String((s && s.name) || '').slice(0, 20),
+      min: Math.max(0, Number(s && s.min) || 0)
+    }));
+    if (!segs.length) segs.push(newSeg());
+    return { id: String((c && c.id) || uid()), name: String((c && c.name) || '').slice(0, 20), segs };
+  });
+  const cleanCombo = t => {
+    const name = String((t && t.name) || '').trim().slice(0, 30);
+    const items = (Array.isArray(t && t.items) ? t.items : []).filter(x => x && typeof x.c === 'string' && typeof x.s === 'string').map(x => ({ c: x.c, s: x.s }));
+    if (!name || !items.length) return null;
+    const tm = t.totalMin != null ? Number(t.totalMin) : null;
+    return { id: String(t.id || uid()), name, items, totalMin: tm > 0 ? tm : null };
+  };
+  // 舊版（大課程／小時間）的範本 → 課程庫 + 常用組合
+  function migrateOld(oldTpls) {
+    const lib = [], byKey = new Map(), outCombos = [];
+    const getCourse = (b, fallback) => {
+      const key = JSON.stringify([b.name || '', (b.segs || []).map(s => [s.name || '', s.min])]);
+      if (byKey.has(key)) return byKey.get(key);
+      const c = { id: uid(), name: String(b.name || fallback).slice(0, 20), segs: (b.segs || []).slice(0, MAXS).map(s => ({ id: uid(), name: String(s.name || '').slice(0, 20), min: Math.max(0, Number(s.min) || 0) })) };
+      if (!c.segs.length) c.segs.push(newSeg());
+      lib.push(c); byKey.set(key, c);
+      return c;
+    };
+    (oldTpls || []).forEach(t => {
+      if (!t || !Array.isArray(t.bigs)) return;
+      const items = [];
+      t.bigs.forEach((b, bi) => {
+        const c = getCourse(b, `${t.name || '課程'}${t.bigs.length > 1 ? bi + 1 : ''}`);
+        c.segs.forEach(s => items.push({ c: c.id, s: s.id }));
+      });
+      if (items.length) outCombos.push({ id: uid(), name: String(t.name || '舊範本').slice(0, 30), items, totalMin: t.totalMin > 0 ? Number(t.totalMin) : null });
+    });
+    return { lib: lib.slice(0, MAXC), combos: outCombos };
+  }
+
   /* ---------- 備份與還原 ---------- */
   $('bkMake').onclick = () => {
-    const data = JSON.stringify({ v: 1, templates, plan: currentPlanData() });
+    const data = JSON.stringify({ v: 2, library, combos });
     const ta = $('bkText');
     ta.value = data;
     ta.focus(); ta.select();
@@ -823,25 +988,13 @@
   $('bkLoad').onclick = async () => {
     try {
       const d = JSON.parse($('bkText').value);
-      let n = 0;
-      (Array.isArray(d.templates) ? d.templates : []).forEach(raw => {
-        const t = cleanTpl(raw);
-        if (!t) return;
-        const i = templates.findIndex(x => x.name === t.name);
-        if (i >= 0) { t.id = templates[i].id; templates[i] = t; } else templates.push(t);
-        n++;
-      });
-      const cp = cleanPlan(d.plan);
-      if (cp) {
-        plan = cp;
-        totalTouched = d.plan.totalMin != null;
-        totalMin = totalTouched ? Number(d.plan.totalMin) || 0 : planSum();
-        $('totalIn').value = fmtMin(totalMin);
-        renderEditor(); syncTotal(); updatePreview(); scheduleSavePlan();
-      }
-      renderTemplates();
-      const ok = await save('templates-v1', templates);
-      $('bkMsg').textContent = `已還原 ${n} 個範本${ok ? '' : '（但無法永久儲存）'}。`;
+      if (!d || d.v !== 2 || !Array.isArray(d.library)) throw new Error('format');
+      library = cleanLibrary(d.library);
+      combos = (Array.isArray(d.combos) ? d.combos : []).map(cleanCombo).filter(Boolean);
+      timeline = []; colorOf = {}; currentComboId = null; totalTouched = false;
+      libChanged(); renderCombos();
+      const ok1 = await save('library-v1', library), ok2 = await save('combos-v1', combos);
+      $('bkMsg').textContent = `已還原 ${library.length} 個課程、${combos.length} 個常用組合${ok1 && ok2 ? '' : '（但無法永久儲存）'}。`;
     } catch (e) {
       $('bkMsg').textContent = '文字讀不懂，請確認是完整貼上備份內容。';
     }
@@ -850,15 +1003,14 @@
   /* ---------- 計時狀態 ---------- */
   const S = {
     phase: 'idle',     // idle | running | done
-    segs: [],          // [{big, ms, name, bigName}]，依序進行
+    segs: [],          // [{c, color, ms, label}]，依序進行
     idx: 0,
     courseLeft: 0,     // 目前這一段的剩餘
     totalLeft: 0,
     tp: false,         // 總時間暫停（全部一起停）
-    cp: false,         // 課程暫停（目前小時間與大課程停，總時間繼續）
+    cp: false,         // 課程暫停（目前這一段停，總時間繼續）
     last: 0,
     switchedAt: 0,
-    switchBig: false,
     endAt: 0,          // 課程結束的實際時刻（用來算超時）
     cs: [],            // 各段實際開始時間
     ce: []             // 各段實際結束時間
@@ -867,7 +1019,10 @@
 
   const flatten = () => {
     const out = [];
-    plan.bigs.forEach((b, bi) => b.segs.forEach(s => out.push({ big: bi, ms: s.min * 60000, name: s.name, bigName: b.name })));
+    timeline.forEach(it => {
+      const f = findSeg(it);
+      if (f) out.push({ c: f.c.id, color: colorOf[f.c.id] != null ? colorOf[f.c.id] : 0, ms: f.s.min * 60000, label: segLabel(f.c, f.ci, f.si, f.s) });
+    });
     return out;
   };
 
@@ -884,13 +1039,13 @@
   let lastSess = 0;
   const snapshot = () => ({
     segs: S.segs, idx: S.idx, courseLeft: S.courseLeft, totalLeft: S.totalLeft,
-    tp: S.tp, cp: S.cp, last: S.last, switchedAt: S.switchedAt, switchBig: S.switchBig,
+    tp: S.tp, cp: S.cp, last: S.last, switchedAt: S.switchedAt,
     cs: S.cs, ce: S.ce, ringCap
   });
   const persistNow = () => { lastSess = Date.now(); if (S.phase === 'running') save('session-v1', snapshot()); };
   const clearSession = () => del('session-v1');
   const validSession = s => s && Array.isArray(s.segs) && s.segs.length &&
-    s.segs.every(x => x && isFinite(x.ms) && x.ms > 0 && Number.isInteger(x.big)) &&
+    s.segs.every(x => x && isFinite(x.ms) && x.ms > 0 && typeof x.label === 'string') &&
     Number.isInteger(s.idx) && s.idx >= 0 && s.idx < s.segs.length &&
     isFinite(s.courseLeft) && isFinite(s.totalLeft) && isFinite(s.last) &&
     Array.isArray(s.cs) && typeof s.cs[0] === 'number';
@@ -915,9 +1070,10 @@
   $('resumeDrop').onclick = () => { pendingSess = null; $('resumeBox').hidden = true; clearSession(); };
 
   $('startBtn').onclick = () => {
-    const bad = plan.bigs.some(b => b.segs.some(s => !(s.min > 0)));
-    if (bad || !(totalMin > 0)) {
-      $('err').textContent = '每一段的分鐘數和總時間都要填大於 0 的數字。';
+    if (timelineInvalid() || !(totalMin > 0)) {
+      $('err').textContent = !timeline.length
+        ? '請先選這次要做的課程。'
+        : '每一段的分鐘數和總時間都要填大於 0 的數字。';
       return;
     }
     $('err').textContent = '';
@@ -927,7 +1083,7 @@
     S.totalLeft = totalMin * 60000;
     S.tp = false; S.cp = false;
     S.last = Date.now();
-    S.switchedAt = 0; S.switchBig = false;
+    S.switchedAt = 0;
     S.cs = [S.last];
     S.ce = [];
     ringCap = 1;
@@ -984,13 +1140,11 @@
           rem -= S.courseLeft;
           const bt = now - rem;                 // 這一段實際結束的時刻
           S.ce[S.idx] = bt;
-          const prevBig = S.segs[S.idx].big;
           S.idx++;
           if (S.idx < S.segs.length) {
             S.courseLeft = S.segs[S.idx].ms;
             S.cs[S.idx] = bt;
             S.switchedAt = now;
-            S.switchBig = S.segs[S.idx].big !== prevBig;
           } else S.courseLeft = 0;
         }
       }
@@ -1007,26 +1161,24 @@
   }
 
   /* ---------- 臨時增加時間 ---------- */
-  let addMode = 'ext';                 // ext：延長這一段；seg：這個大課程加一段；big：最後加大課程
+  let addMode = 'ext';                 // ext：延長這一段；end：最後加一段
   let lastAdd = null;
   let msg = { text: '', at: 0 };
   const say = text => { msg = { text, at: Date.now() }; };
   const HINTS = {
-    ext: '目前這一段、它所在的大課程、總時間都會增加。',
-    seg: '在目前大課程的最後面加一段小時間，總時間也會增加。',
-    big: '在全部最後面加一個新的大課程，總時間也會增加。'
+    ext: '目前這一段和總時間都會增加。',
+    end: '在全部最後面加一段「加時」，總時間也會增加。'
   };
   function setMode(m) {
     addMode = m;
-    [['ext', 'modeExt'], ['seg', 'modeSeg'], ['big', 'modeBig']].forEach(([k, id]) => {
+    [['ext', 'modeExt'], ['end', 'modeEnd']].forEach(([k, id]) => {
       $(id).classList.toggle('on', m === k);
       $(id).setAttribute('aria-pressed', m === k);
     });
     $('addHint').textContent = HINTS[m];
   }
   $('modeExt').onclick = () => setMode('ext');
-  $('modeSeg').onclick = () => setMode('seg');
-  $('modeBig').onclick = () => setMode('big');
+  $('modeEnd').onclick = () => setMode('end');
   setMode('ext');
 
   function addTime(min) {
@@ -1040,18 +1192,11 @@
       cur.ms += ms;
       S.courseLeft += ms;
       lastAdd = { mode: 'ext', ms, idx: S.idx, at: Date.now() };
-      say(`已延長這一段 +${fmtMin(min)} 分`);
-    } else if (addMode === 'seg') {
-      let at = S.idx;
-      while (at + 1 < S.segs.length && S.segs[at + 1].big === cur.big) at++;
-      S.segs.splice(at + 1, 0, { big: cur.big, ms, name: '加時', bigName: cur.bigName });
-      lastAdd = { mode: 'ins', ms, idx: at + 1, at: Date.now() };
-      say(`已在第 ${cur.big + 1} 大課程加一段（${fmtMin(min)} 分）`);
+      say(`已延長「${cur.label}」+${fmtMin(min)} 分`);
     } else {
-      const bi = S.segs[S.segs.length - 1].big + 1;
-      S.segs.push({ big: bi, ms, name: '加時', bigName: '加時' });
+      S.segs.push({ c: null, color: -1, ms, label: '加時' });
       lastAdd = { mode: 'ins', ms, idx: S.segs.length - 1, at: Date.now() };
-      say(`已新增第 ${bi + 1} 大課程（${fmtMin(min)} 分）`);
+      say(`已在最後加一段（${fmtMin(min)} 分）`);
     }
     S.totalLeft += ms;
     tick();
@@ -1093,7 +1238,7 @@
   };
   const clearAdd = () => { lastAdd = null; msg = { text: '', at: 0 }; $('customRow').hidden = true; };
 
-  /* ---------- 外圈：每一段小時間 ---------- */
+  /* ---------- 外圈：每一段的時段，顏色依課程 ---------- */
   const R0 = 124, DR = 12, TH = 10, HOUR = 3600000, MAXLAP = 3;
   const polar = (r, deg) => { const a = deg * Math.PI / 180; return [Math.sin(a) * r, -Math.cos(a) * r]; };
   const angAt = t => {
@@ -1106,7 +1251,7 @@
     return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${d > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
   };
 
-  // spans: [{a, b, big, j, t, first, last}]；每滿 60 分鐘多一圈（內圈＝第 1 小時）
+  // spans: [{a, b, color}]；每滿 60 分鐘多一圈（內圈＝第 1 小時）
   function ringsMarkup(now, t0, spans, end, showNow, bright) {
     const segs = [];
     let used = 0;
@@ -1132,11 +1277,11 @@
       h += `<circle r="${R0 + k * DR}" fill="none" stroke="#26474f" stroke-opacity=".55" stroke-width="${TH}"/>`;
     }
     const piece = (sg, ps, pe, past) => {
-      const g0 = ps === sg.sp.a ? (sg.sp.first ? 1.6 : 0.5) : 0;
-      const g1 = pe === sg.sp.b ? (sg.sp.last ? 1.6 : 0.5) : 0;
+      const g0 = ps === sg.sp.a ? 0.8 : 0;
+      const g1 = pe === sg.sp.b ? 0.8 : 0;
       const d = (pe - ps) / 60000 * 6 - g0 - g1;
       if (d <= 0.3) return '';
-      return `<path d="${arcD(R0 + sg.k * DR, angAt(ps) + g0, d)}" fill="none" stroke="${shade(COLORS[sg.sp.big % COLORS.length], sg.sp.t)}" stroke-width="${TH}" opacity="${past ? 0.28 : 0.95}"/>`;
+      return `<path d="${arcD(R0 + sg.k * DR, angAt(ps) + g0, d)}" fill="none" stroke="${colorHex(sg.sp.color)}" stroke-width="${TH}" opacity="${past ? 0.28 : 0.95}"/>`;
     };
     const split = bright ? -Infinity : now;       // bright：全部畫成亮色（結束後的畫面）
     for (const sg of segs) {
@@ -1160,16 +1305,13 @@
   /* ---------- 畫面更新 ---------- */
   // 時間到之後：維持計時時的時鐘畫面（外圈、開始／結束時間），下方改顯示已超時
   function renderDone(now) {
-    const cntOf = {}, posc = {}, spans = [];
-    S.segs.forEach(s => { cntOf[s.big] = (cntOf[s.big] || 0) + 1; });
+    const spans = [];
     S.segs.forEach((s, k) => {
-      const j = (posc[s.big] = (posc[s.big] || 0) + 1);
       let a, b;
       if (k < S.idx) { a = S.cs[k]; b = S.ce[k]; }
       else if (k === S.idx) { a = S.cs[k]; b = S.endAt; }
       else return;                                   // 沒進行到的段落不畫
-      const m = cntOf[s.big];
-      spans.push({ a, b, big: s.big, j, t: m > 1 ? (j - 1) / (m - 1) : 0.45, first: j === 1, last: j === m });
+      spans.push({ a, b, color: s.color });
     });
     const t0 = S.cs[0];
     const r = ringsMarkup(now, t0, spans, S.endAt, true, true);
@@ -1215,18 +1357,14 @@
 
     // 各段的起訖時間（已完成＝實際；進行中＝實際開始＋預計結束；之後＝預計）
     const n = S.segs.length;
-    const firstOf = {}, lastOf = {}, posc = {}, cntOf = {};
-    S.segs.forEach((s, k) => { if (firstOf[s.big] === undefined) firstOf[s.big] = k; lastOf[s.big] = k; cntOf[s.big] = (cntOf[s.big] || 0) + 1; });
     const spans = [];
     let t = now;
     S.segs.forEach((s, k) => {
-      const j = (posc[s.big] = (posc[s.big] || 0) + 1);
       let a, b;
       if (k < S.idx) { a = S.cs[k]; b = S.ce[k]; }
       else if (k === S.idx) { a = S.cs[k]; t = now + S.courseLeft; b = t; }
       else { a = t; t += s.ms; b = t; }
-      const m = cntOf[s.big];
-      spans.push({ a, b, big: s.big, j, t: m > 1 ? (j - 1) / (m - 1) : 0.45, first: firstOf[s.big] === k, last: lastOf[s.big] === k });
+      spans.push({ a, b, color: s.color });
     });
     const end = now + S.totalLeft;
     const t0 = S.cs[0];
@@ -1240,16 +1378,10 @@
     $('endText').textContent = hm(new Date(end));
     $('startText').textContent = hm(new Date(t0));
 
-    // 目前位置
     const cur = S.segs[S.idx];
-    const bigsTotal = S.segs[n - 1].big + 1;
-    const segCount = S.segs.filter(x => x.big === cur.big).length;
-    const j = spans[S.idx].j;
     $('nowItem').hidden = false;
-    $('niSeg').innerHTML = `<i class="sw" style="background:${shade(COLORS[cur.big % COLORS.length], spans[S.idx].t)}"></i>${esc(cur.name || '第 ' + j + ' 段')}`;
-    $('niBig').textContent = `第 ${cur.big + 1} / ${bigsTotal} 大課程${cur.bigName ? '・' + cur.bigName : ''}　第 ${j} / ${segCount} 段`;
-    let bigLeft = S.courseLeft;
-    for (let k = S.idx + 1; k < n && S.segs[k].big === cur.big; k++) bigLeft += S.segs[k].ms;
+    $('niSeg').innerHTML = `<i class="sw" style="background:${colorHex(cur.color)}"></i>${esc(cur.label)}`;
+    $('niBig').textContent = `第 ${S.idx + 1} / ${n} 段`;
 
     // 總時間
     $('totalLeft').innerHTML = fmt(S.totalLeft);
@@ -1257,53 +1389,35 @@
     $('totalTag').hidden = !S.tp;
     $('totalBtn').textContent = S.tp ? '繼續總時間' : '暫停總時間';
 
-    // 大課程與小時間
+    // 目前這一段
     const courseStopped = S.tp || S.cp;
-    $('bigName').textContent = `第 ${cur.big + 1} / ${bigsTotal} 大課程${cur.bigName ? '・' + cur.bigName : ''}`;
-    $('bigLeft').innerHTML = fmt(bigLeft);
-    $('bigLeft').classList.toggle('dim', courseStopped);
-    $('bigTag').hidden = !courseStopped;
-    $('segName').textContent = `${cur.name || '第 ' + j + ' 段'}（第 ${j} / ${segCount} 段）`;
+    $('segName').textContent = `${cur.label}（第 ${S.idx + 1} / ${n} 段）`;
     $('courseLeft').innerHTML = fmt(S.courseLeft);
     $('courseLeft').classList.toggle('dim', courseStopped);
     $('courseTag').hidden = !courseStopped;
     $('courseTag').textContent = S.tp && !S.cp ? '隨總時間暫停' : '已暫停';
     $('switchTag').hidden = !(S.switchedAt && now - S.switchedAt < 10000);
-    $('switchTag').textContent = S.switchBig ? `已進入第 ${cur.big + 1} 大課程` : '已進入下一段';
+    $('switchTag').textContent = `已進入 ${cur.label}`;
     const cb = $('courseBtn');
     cb.disabled = S.tp;
     cb.textContent = S.tp ? '隨總時間暫停' : (S.cp ? '繼續課程' : '暫停課程');
 
     const nx = S.segs[S.idx + 1];
-    if (!nx) $('nextInfo').textContent = '這是最後一段';
-    else if (nx.big === cur.big) $('nextInfo').textContent = `接著：${nx.name || '第 ' + (j + 1) + ' 段'}，${fmtMin(nx.ms / 60000)} 分`;
-    else $('nextInfo').textContent = `接著：第 ${nx.big + 1} 大課程${nx.bigName ? '・' + nx.bigName : ''}，${nx.name || '第 1 段'}，${fmtMin(nx.ms / 60000)} 分`;
+    $('nextInfo').textContent = nx ? `接著：${nx.label}，${fmtMin(nx.ms / 60000)} 分` : '這是最後一段';
 
     // 增加時間的提示與復原
     if (lastAdd && now - lastAdd.at >= 20000) lastAdd = null;
     $('addMsgText').textContent = now - msg.at < 20000 ? msg.text : '';
     $('undoBtn').hidden = !lastAdd;
 
-    // 列表：依大課程分組
+    // 列表（依順序，顏色同外圈）
     let html = '';
-    let k = 0;
-    while (k < n) {
-      const bi = S.segs[k].big;
-      let e = k;
-      while (e + 1 < n && S.segs[e + 1].big === bi) e++;
-      const bname = S.segs[k].bigName;
-      html += `<div class="bg${e < S.idx ? ' done' : ''}" style="--c:${COLORS[bi % COLORS.length]}">` +
-        `<div class="bgh"><span>第 ${bi + 1} 大課程${bname ? '・' + esc(bname) : ''}</span>` +
-        `<span class="tm">${hm(new Date(spans[k].a))} – ${hm(new Date(spans[e].b))}</span></div>`;
-      for (let q = k; q <= e; q++) {
-        const s = S.segs[q], sp = spans[q];
-        const cls = q < S.idx ? 'done' : q === S.idx ? 'cur' : '';
-        const time = q < S.idx ? '' : q === S.idx ? `至 ${hm(new Date(sp.b))}` : `${hm(new Date(sp.a))} – ${hm(new Date(sp.b))}`;
-        const st = q < S.idx ? '已完成' : q === S.idx ? '進行中' : '待進行';
-        html += `<div class="sg ${cls}"><span><i class="sw" style="background:${shade(COLORS[s.big % COLORS.length], sp.t)}"></i>${esc(s.name || '第 ' + sp.j + ' 段')}</span><span>${fmtMin(s.ms / 60000)} 分</span><span>${time}</span><span class="st">${st}</span></div>`;
-      }
-      html += '</div>';
-      k = e + 1;
+    for (let q = 0; q < n; q++) {
+      const s = S.segs[q], sp = spans[q];
+      const cls = q < S.idx ? 'done' : q === S.idx ? 'cur' : '';
+      const time = q < S.idx ? '' : q === S.idx ? `至 ${hm(new Date(sp.b))}` : `${hm(new Date(sp.a))} – ${hm(new Date(sp.b))}`;
+      const st = q < S.idx ? '已完成' : q === S.idx ? '進行中' : '待進行';
+      html += `<div class="sg ${cls}"><span><i class="sw" style="background:${colorHex(s.color)}"></i>${esc(s.label)}</span><span>${fmtMin(s.ms / 60000)} 分</span><span>${time}</span><span class="st">${st}</span></div>`;
     }
     $('list').innerHTML = html;
   }
@@ -1320,37 +1434,53 @@
     }
   }
 
-  /* ---------- 啟動：讀回已存的設定 ---------- */
+  /* ---------- 啟動：讀回已存的資料 ---------- */
+  function renderAll() {
+    renderLibrary(); renderChips(); renderTimeline(); renderCombos();
+    syncTotal(); updatePreview();
+  }
   async function loadAll() {
-    renderEditor(); syncTotal(); updatePreview(); renderTemplates();
+    renderAll();
     if (!hasStorage) {
       setStatus('warn', '這個瀏覽器目前無法儲存設定（可能是無痕模式）。請改用一般模式，或使用下方的備份功能。');
+      $('libDetails').open = true;
       $('startBtn').disabled = false;
       return;
     }
     setStatus('', '載入中…');
-    const [t, p, s] = await Promise.all([rawGet('templates-v1'), rawGet('plan-v1'), rawGet('session-v1')]);
-    if (!t.ok || !p.ok || !s.ok) {
+    const keys = ['library-v1', 'combos-v1', 'plan-v2', 'session-v1', 'templates-v1'];
+    const [L, C, P, Sx, OT] = await Promise.all(keys.map(rawGet));
+    if (!L.ok || !C.ok || !P.ok || !Sx.ok) {
       canSave = false;
       setStatus('warn', '讀取已存資料失敗。為避免蓋掉舊資料，這次不會儲存，請重新整理再試。');
     } else {
       setStatus('ok', '設定會自動儲存');
     }
-    if (t.ok && Array.isArray(t.value)) templates = t.value.map(cleanTpl).filter(Boolean);
-    if (p.ok && p.value) {
-      const cp = cleanPlan(p.value);
-      if (cp) {
-        plan = cp;
-        totalTouched = p.value.totalMin != null && Number(p.value.totalMin) > 0;
-        totalMin = totalTouched ? Number(p.value.totalMin) : planSum();
+    if (L.ok && Array.isArray(L.value)) library = cleanLibrary(L.value);
+    if (C.ok && Array.isArray(C.value)) combos = C.value.map(cleanCombo).filter(Boolean);
+    // 舊版（大課程／小時間）的範本 → 搬進課程庫和常用組合
+    if (L.ok && C.ok && L.value == null && OT.ok && Array.isArray(OT.value) && OT.value.length) {
+      const m = migrateOld(OT.value);
+      if (m.lib.length) {
+        library = m.lib; combos = m.combos;
+        $('comboMsg').textContent = '已把舊版的範本轉成「課程庫」和「常用組合」，請看一下有沒有需要整理的地方。';
+        save('library-v1', library); save('combos-v1', combos);
       }
-      if (typeof p.value.tplId === 'string' && templates.some(t => t.id === p.value.tplId)) currentTplId = p.value.tplId;
-      $('tplDetails').open = p.value.tplOpen !== false;
     }
-    renderTemplates(); renderEditor(); syncTotal();
-    $('totalIn').value = fmtMin(totalMin);
-    updatePreview();
-    if (s.ok && validSession(s.value)) showResume(s.value);
+    const pv = P.ok && P.value && typeof P.value === 'object' ? P.value : null;
+    if (pv) {
+      timeline = (Array.isArray(pv.timeline) ? pv.timeline : []).filter(x => x && typeof x.c === 'string' && typeof x.s === 'string').map(x => ({ c: x.c, s: x.s }));
+      colorOf = pv.colorOf && typeof pv.colorOf === 'object' ? pv.colorOf : {};
+      totalTouched = pv.totalMin != null && Number(pv.totalMin) > 0;
+      totalMin = totalTouched ? Number(pv.totalMin) : 0;
+      if (typeof pv.comboId === 'string' && combos.some(t => t.id === pv.comboId)) currentComboId = pv.comboId;
+      $('comboDetails').open = pv.comboOpen !== false;
+      $('libDetails').open = pv.libOpen === true;
+    }
+    pruneTimeline();
+    if (!library.length) $('libDetails').open = true;
+    renderAll();
+    if (Sx.ok && validSession(Sx.value)) showResume(Sx.value);
     $('startBtn').disabled = false;
   }
 
