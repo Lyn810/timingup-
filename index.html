@@ -205,6 +205,17 @@
   .ccard{border-left:4px solid var(--line);padding:6px 0 10px 10px;margin-top:16px;background:var(--bg)}
   .chead{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:6px;align-items:center;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   .chead input{-webkit-user-select:text;user-select:text}
+  .segrow{grid-template-columns:36px minmax(0,1fr) 76px auto auto}
+  .trow{grid-template-columns:36px minmax(0,1fr) auto auto}
+  .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;margin-top:6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:none;min-height:42px;padding:0 16px;border-radius:21px;font-size:17px}
+  .tab.on{border-color:var(--gold);color:var(--gold);background:rgba(242,212,140,.1)}
+  .frow{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:6px;align-items:center;margin-top:8px;background:var(--bg);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .frow input{-webkit-user-select:text;user-select:text}
+  .cfrow{display:flex;align-items:center;gap:10px;margin:8px 0 0}
+  select.cf{flex:1;min-width:0;min-height:44px;font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:0 10px}
+  select.cf option{background:#0c222a;color:#e9f1ee}
 </style>
 </head>
 <body>
@@ -257,16 +268,13 @@
       </div>
 
       <div class="block">
-        <details class="tpls" id="comboDetails" open>
-          <summary><span class="label" style="font-size:16px">常用組合<span id="comboCount"></span></span><span class="chev" aria-hidden="true">▾</span></summary>
-          <div id="comboList"></div>
-          <p class="hint" id="comboMsg"></p>
-        </details>
-      </div>
-
-      <div class="block">
         <details class="tpls" id="libDetails">
           <summary><span class="label" style="font-size:16px">課程庫（設定每個課程的每一段時間）<span id="libCount"></span></span><span class="chev" aria-hidden="true">▾</span></summary>
+          <div class="label" style="margin-top:8px">資料夾</div>
+          <div id="folderList"></div>
+          <button class="addrow" id="addFolder">＋ 新增資料夾</button>
+          <p class="hint">刪除資料夾不會刪除課程，課程會變成「未分類」。</p>
+          <div class="label" style="margin-top:18px">課程</div>
           <div id="libEditor"></div>
           <button class="addrow" id="addCourse">＋ 新增課程</button>
         </details>
@@ -274,7 +282,12 @@
 
       <div class="block">
         <div class="label">這次要做的課程</div>
+        <div class="tabs" id="tabs"></div>
         <div class="chips" id="chips"></div>
+        <div id="comboPane" hidden>
+          <div id="comboList"></div>
+          <p class="hint" id="comboMsg"></p>
+        </div>
         <div class="label" style="margin-top:16px">本次順序</div>
         <div id="timeline"></div>
       </div>
@@ -467,13 +480,15 @@
   }
 
   /* ---------- 資料：課程庫、本次順序、常用組合 ---------- */
-  const MAXC = 12, MAXS = 12;
+  const MAXC = 50, MAXS = 30;
   let library = [];            // [{id, name, segs:[{id, name, min}]}]
   let timeline = [];           // 本次順序：[{c: 課程id, s: 段落id}]，可跨課程穿插
   let colorOf = {};            // 課程id -> 顏色編號（依這次選擇的順序）
   let combos = [];             // [{id, name, items:[{c,s}], totalMin}]
   let totalMin = 0, totalTouched = false;
   let currentComboId = null;
+  let folders = [];            // 資料夾：[{id, name}]
+  let tab = 'all';             // 選課程的分頁：all／資料夾id／none（未分類）／combos（常用組合）
 
   const courseName = (c, ci) => c.name || `課程${ci + 1}`;
   const sumC = c => c.segs.reduce((a, s) => a + (s.min || 0), 0);
@@ -506,11 +521,12 @@
 
   const planData = () => ({
     timeline, colorOf, totalMin: totalTouched ? totalMin : null, comboId: currentComboId,
-    comboOpen: $('comboDetails').open, libOpen: $('libDetails').open
+    tab, libOpen: $('libDetails').open
   });
-  let planTimer = null, libTimer = null;
+  let planTimer = null, libTimer = null, folderTimer = null;
   const scheduleSavePlan = () => { clearTimeout(planTimer); planTimer = setTimeout(() => save('plan-v2', planData()), 700); };
   const scheduleSaveLib = () => { clearTimeout(libTimer); libTimer = setTimeout(() => save('library-v1', library), 700); };
+  const scheduleSaveFolders = () => { clearTimeout(folderTimer); folderTimer = setTimeout(() => save('folders-v1', folders), 700); };
   function planChanged() { syncTotal(); updatePreview(); scheduleSavePlan(); }
 
   /* ---------- 重新排序：手機「長按」那一列就能拖曳（平常往下滑仍是捲動）；電腦用滑鼠抓住 ≡ 拖曳 ---------- */
@@ -646,11 +662,17 @@
 
   /* ---------- 課程庫 ---------- */
   let armedCourse = null, armedCourseTimer = null;
+  let armedSeg = null, armedSegTimer = null;
+  let armedRow = null, armedRowTimer = null;
+  let armedFolder = null, armedFolderTimer = null;
+  const MAXF = 12;
+  const folderOk = id => !!id && folders.some(f => f.id === id);
+  const folderName = f => f.name || '資料夾';
   const newSeg = () => ({ id: uid(), name: '', min: 20 });
 
   // 改了課程庫之後，要同步更新「選課程」「本次順序」「總時間」
   function libLight() {
-    renderChips(); renderTimeline(); syncTotal(); updatePreview();
+    renderTabs(); renderChips(); renderTimeline(); syncTotal(); updatePreview();
     renderCombos();
     scheduleSaveLib(); scheduleSavePlan();
   }
@@ -672,6 +694,7 @@
           <input type="text" class="cnm" maxlength="20" aria-label="課程名稱">
           <button class="xbtn cx" aria-label="刪除這個課程">×</button>
         </div>
+        <div class="cfrow"><span class="label">資料夾</span><select class="cf" aria-label="這個課程放在哪個資料夾"></select></div>
         <div class="csegs"></div>
         <button class="addrow addseg">＋ 新增一段</button>
         <div class="bigfoot label">合計 <span class="subtot">${fmtMin(sumC(c))}</span> 分</div>`;
@@ -679,6 +702,11 @@
       nm.placeholder = `課程名稱，例如 ${'ABCDEFGH'[ci] || '臉部'}`;
       nm.value = c.name;
       nm.addEventListener('input', () => { c.name = nm.value; libLight(); });
+      const cf = d.querySelector('.cf');
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '未分類'; cf.appendChild(o0);
+      folders.forEach(f => { const o = document.createElement('option'); o.value = f.id; o.textContent = folderName(f); cf.appendChild(o); });
+      cf.value = folderOk(c.f) ? c.f : '';
+      cf.onchange = () => { c.f = cf.value || null; renderTabs(); renderChips(); scheduleSaveLib(); };
 
       const cx = d.querySelector('.cx');
       if (armedCourse === c.id) { cx.classList.add('armed'); cx.textContent = '確定刪除？'; }
@@ -715,7 +743,20 @@
           libLight();
         });
         sx.disabled = c.segs.length <= 1;
-        sx.onclick = () => { if (c.segs.length > 1) { c.segs.splice(si, 1); libChanged(); } };
+        if (armedSeg === s.id) { sx.classList.add('armed'); sx.textContent = '確定？'; }
+        sx.onclick = () => {
+          if (c.segs.length <= 1) return;
+          if (armedSeg !== s.id) {                       // 第一下只是「請確認」，避免誤觸
+            armedSeg = s.id;
+            clearTimeout(armedSegTimer);
+            armedSegTimer = setTimeout(() => { armedSeg = null; renderLibrary(); }, 3500);
+            renderLibrary();
+            return;
+          }
+          armedSeg = null; clearTimeout(armedSegTimer);
+          c.segs.splice(si, 1);
+          libChanged();
+        };
         segsBox.appendChild(r);
       });
       makeSortable(segsBox, '.segrow', '.segrow', '.seg-grip', (from, to) => { moveItem(c.segs, from, to); libChanged(); });
@@ -727,6 +768,51 @@
     });
     $('addCourse').disabled = library.length >= MAXC;
   }
+  /* ---------- 資料夾 ---------- */
+  function renderFolders() {
+    const box = $('folderList');
+    box.innerHTML = '';
+    folders.forEach((f, fi) => {
+      const r = document.createElement('div');
+      r.className = 'frow';
+      r.innerHTML = `<span class="grip folder-grip" role="img" aria-label="長按拖曳調整資料夾順序">${GRIP}</span>
+        <input type="text" class="fnm" maxlength="12" aria-label="資料夾名稱">
+        <button class="xbtn fx" aria-label="刪除資料夾">×</button>`;
+      const nm = r.querySelector('.fnm');
+      nm.placeholder = '資料夾名稱，例如 身體';
+      nm.value = f.name;
+      nm.addEventListener('input', () => {
+        f.name = nm.value;
+        document.querySelectorAll('.cf option').forEach(o => { if (o.value === f.id) o.textContent = folderName(f); });
+        renderTabs(); scheduleSaveFolders();
+      });
+      const fx = r.querySelector('.fx');
+      if (armedFolder === f.id) { fx.classList.add('armed'); fx.textContent = '確定刪除？'; }
+      fx.onclick = () => {
+        if (armedFolder !== f.id) {
+          armedFolder = f.id;
+          clearTimeout(armedFolderTimer);
+          armedFolderTimer = setTimeout(() => { armedFolder = null; renderFolders(); }, 3500);
+          renderFolders();
+          return;
+        }
+        armedFolder = null; clearTimeout(armedFolderTimer);
+        folders.splice(fi, 1);
+        library.forEach(c => { if (c.f === f.id) c.f = null; });
+        if (tab === f.id) tab = 'all';
+        folderChanged();
+      };
+      box.appendChild(r);
+    });
+    $('addFolder').disabled = folders.length >= MAXF;
+  }
+  function folderChanged() {
+    renderFolders(); renderLibrary(); renderTabs(); renderChips();
+    scheduleSaveFolders(); scheduleSaveLib(); scheduleSavePlan();
+  }
+  makeSortable($('folderList'), '.frow', '.frow', '.folder-grip', (from, to) => { moveItem(folders, from, to); folderChanged(); });
+  $('addFolder').onclick = () => { if (folders.length < MAXF) { folders.push({ id: uid(), name: '' }); folderChanged(); } };
+
   makeSortable($('libEditor'), '.ccard', '.chead', '.course-grip', (from, to) => { moveItem(library, from, to); libChanged(); });
   $('addCourse').onclick = () => {
     if (library.length >= MAXC) return;
@@ -736,6 +822,25 @@
   $('libDetails').addEventListener('toggle', scheduleSavePlan);
 
   /* ---------- 這次要做的課程：選課程 + 本次順序 ---------- */
+  function renderTabs() {
+    const hasNone = library.some(c => !folderOk(c.f));
+    if (!(tab === 'all' || tab === 'combos' || folderOk(tab) || (tab === 'none' && hasNone && folders.length))) tab = 'all';
+    const defs = [{ k: 'all', t: '全部' }, ...folders.map(f => ({ k: f.id, t: folderName(f) }))];
+    if (hasNone && folders.length) defs.push({ k: 'none', t: '未分類' });
+    defs.push({ k: 'combos', t: `常用組合（${combos.length}）` });
+    const box = $('tabs');
+    box.innerHTML = '';
+    defs.forEach(x => {
+      const b = document.createElement('button');
+      b.className = 'tab' + (tab === x.k ? ' on' : '');
+      b.textContent = x.t;
+      b.setAttribute('aria-pressed', tab === x.k);
+      b.onclick = () => { tab = x.k; renderTabs(); renderChips(); scheduleSavePlan(); };
+      box.appendChild(b);
+    });
+    $('comboPane').hidden = tab !== 'combos';
+    $('chips').hidden = tab === 'combos';
+  }
   function renderChips() {
     const box = $('chips');
     box.innerHTML = '';
@@ -743,7 +848,13 @@
       box.innerHTML = '<p class="hint" style="margin-top:0">還沒有課程。請先打開上面的「課程庫」，新增課程和每一段的時間。</p>';
       return;
     }
-    library.forEach((c, ci) => {
+    const list = library.map((c, ci) => ({ c, ci })).filter(x =>
+      tab === 'all' || tab === 'combos' || (tab === 'none' ? !folderOk(x.c.f) : x.c.f === tab));
+    if (!list.length) {
+      box.innerHTML = '<p class="hint" style="margin-top:0">這個資料夾裡還沒有課程。到「課程庫」把課程的資料夾改成這一個就會出現在這裡。</p>';
+      return;
+    }
+    list.forEach(({ c, ci }) => {
       const on = timeline.some(it => it.c === c.id);
       const b = document.createElement('button');
       b.className = 'chip' + (on ? ' on' : '');
@@ -783,7 +894,18 @@
         <button class="xbtn tx" aria-label="這次不做這一段">×</button>`;
       r.querySelector('.tlabel').textContent = segLabel(f.c, f.ci, f.si, f.s);
       r.querySelector('.tmin').textContent = `${fmtMin(f.s.min || 0)} 分`;
-      r.querySelector('.tx').onclick = () => {
+      const key = `${it.c}:${it.s}`;
+      const tx = r.querySelector('.tx');
+      if (armedRow === key) { tx.classList.add('armed'); tx.textContent = '確定？'; }
+      tx.onclick = () => {
+        if (armedRow !== key) {                          // 第一下只是「請確認」，避免誤觸
+          armedRow = key;
+          clearTimeout(armedRowTimer);
+          armedRowTimer = setTimeout(() => { armedRow = null; renderTimeline(); }, 3500);
+          renderTimeline();
+          return;
+        }
+        armedRow = null; clearTimeout(armedRowTimer);
         timeline.splice(i, 1);
         if (!timeline.some(x => x.c === it.c)) delete colorOf[it.c];
         renderChips(); renderTimeline(); planChanged();
@@ -815,7 +937,7 @@
   function updateComboUI() {
     const cur = combos.find(t => t.id === currentComboId);
     if (!cur) currentComboId = null;
-    $('comboCount').textContent = `（${combos.length}）`;
+    renderTabs();
     $('curCombo').hidden = !cur;
     $('comboOverwrite').hidden = !cur;
     if (cur) {
@@ -860,7 +982,6 @@
     renderCombos();
     save('combos-v1', combos);
   });
-  $('comboDetails').addEventListener('toggle', scheduleSavePlan);
 
   function loadCombo(t) {
     const items = t.items.filter(findSeg).map(it => ({ c: it.c, s: it.s }));
@@ -941,8 +1062,10 @@
       min: Math.max(0, Number(s && s.min) || 0)
     }));
     if (!segs.length) segs.push(newSeg());
-    return { id: String((c && c.id) || uid()), name: String((c && c.name) || '').slice(0, 20), segs };
+    return { id: String((c && c.id) || uid()), name: String((c && c.name) || '').slice(0, 20), f: (c && typeof c.f === 'string') ? c.f : null, segs };
   });
+  const cleanFolders = arr => (Array.isArray(arr) ? arr : []).slice(0, MAXF)
+    .map(f => ({ id: String((f && f.id) || uid()), name: String((f && f.name) || '').slice(0, 12) }));
   const cleanCombo = t => {
     const name = String((t && t.name) || '').trim().slice(0, 30);
     const items = (Array.isArray(t && t.items) ? t.items : []).filter(x => x && typeof x.c === 'string' && typeof x.s === 'string').map(x => ({ c: x.c, s: x.s }));
@@ -975,7 +1098,7 @@
 
   /* ---------- 備份與還原 ---------- */
   $('bkMake').onclick = () => {
-    const data = JSON.stringify({ v: 2, library, combos });
+    const data = JSON.stringify({ v: 2, library, folders, combos });
     const ta = $('bkText');
     ta.value = data;
     ta.focus(); ta.select();
@@ -990,10 +1113,12 @@
       const d = JSON.parse($('bkText').value);
       if (!d || d.v !== 2 || !Array.isArray(d.library)) throw new Error('format');
       library = cleanLibrary(d.library);
+      folders = cleanFolders(d.folders);
+      library.forEach(c => { if (c.f && !folderOk(c.f)) c.f = null; });
       combos = (Array.isArray(d.combos) ? d.combos : []).map(cleanCombo).filter(Boolean);
       timeline = []; colorOf = {}; currentComboId = null; totalTouched = false;
-      libChanged(); renderCombos();
-      const ok1 = await save('library-v1', library), ok2 = await save('combos-v1', combos);
+      renderFolders(); libChanged(); renderCombos();
+      const ok1 = await save('library-v1', library) && await save('folders-v1', folders), ok2 = await save('combos-v1', combos);
       $('bkMsg').textContent = `已還原 ${library.length} 個課程、${combos.length} 個常用組合${ok1 && ok2 ? '' : '（但無法永久儲存）'}。`;
     } catch (e) {
       $('bkMsg').textContent = '文字讀不懂，請確認是完整貼上備份內容。';
@@ -1436,7 +1561,7 @@
 
   /* ---------- 啟動：讀回已存的資料 ---------- */
   function renderAll() {
-    renderLibrary(); renderChips(); renderTimeline(); renderCombos();
+    renderFolders(); renderLibrary(); renderTabs(); renderChips(); renderTimeline(); renderCombos();
     syncTotal(); updatePreview();
   }
   async function loadAll() {
@@ -1448,9 +1573,9 @@
       return;
     }
     setStatus('', '載入中…');
-    const keys = ['library-v1', 'combos-v1', 'plan-v2', 'session-v1', 'templates-v1'];
-    const [L, C, P, Sx, OT] = await Promise.all(keys.map(rawGet));
-    if (!L.ok || !C.ok || !P.ok || !Sx.ok) {
+    const keys = ['library-v1', 'combos-v1', 'plan-v2', 'session-v1', 'templates-v1', 'folders-v1'];
+    const [L, C, P, Sx, OT, F] = await Promise.all(keys.map(rawGet));
+    if (!L.ok || !C.ok || !P.ok || !Sx.ok || !F.ok) {
       canSave = false;
       setStatus('warn', '讀取已存資料失敗。為避免蓋掉舊資料，這次不會儲存，請重新整理再試。');
     } else {
@@ -1458,6 +1583,11 @@
     }
     if (L.ok && Array.isArray(L.value)) library = cleanLibrary(L.value);
     if (C.ok && Array.isArray(C.value)) combos = C.value.map(cleanCombo).filter(Boolean);
+    if (F.ok && Array.isArray(F.value)) folders = cleanFolders(F.value);
+    else if (F.ok) {                                   // 第一次使用資料夾：先放「身體」「臉部」，之後可以自己改
+      folders = [{ id: uid(), name: '身體' }, { id: uid(), name: '臉部' }];
+      save('folders-v1', folders);
+    }
     // 舊版（大課程／小時間）的範本 → 搬進課程庫和常用組合
     if (L.ok && C.ok && L.value == null && OT.ok && Array.isArray(OT.value) && OT.value.length) {
       const m = migrateOld(OT.value);
@@ -1474,9 +1604,10 @@
       totalTouched = pv.totalMin != null && Number(pv.totalMin) > 0;
       totalMin = totalTouched ? Number(pv.totalMin) : 0;
       if (typeof pv.comboId === 'string' && combos.some(t => t.id === pv.comboId)) currentComboId = pv.comboId;
-      $('comboDetails').open = pv.comboOpen !== false;
+      if (typeof pv.tab === 'string') tab = pv.tab;
       $('libDetails').open = pv.libOpen === true;
     }
+    library.forEach(c => { if (c.f && !folderOk(c.f)) c.f = null; });
     pruneTimeline();
     if (!library.length) $('libDetails').open = true;
     renderAll();
